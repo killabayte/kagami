@@ -25,3 +25,7 @@ Proof: `make test`, `make test-family`, `make test-callers`; the review rounds a
 Result: ideas K1 to K18 recorded in `IDEAS.md`.
 Turns: 0 inside Kagami; the reviews ran outside it.
 Field check to do: after five real checks, every check has a report and a rating, no PASS was lowered for a citation that existed, and no check was blocked by a Codex event that carries no tool.
+
+## Kurama follow-up · 2026-12-18 (candidate)
+
+K9 and K16 on a686267. Drop the profile file after Kurama switched to the environment. All 19 family tests and both callers passed. Kurama cac8011 also addresses K13 and its part of K14. Move the branch pin after merge. K7 awaits measurement. No live calls.
