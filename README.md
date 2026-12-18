@@ -1,85 +1,125 @@
-# Kagami · 鏡
+[![Kagami acceptance guide](media/kagami-cover.webp)](https://killabayte.github.io/kagami/)
 
-Kagami checks a completed [Niten](https://github.com/killabayte/niten) change against the user's original request. A single Codex reviewer first writes acceptance criteria without seeing the plan. It then inspects the implementation and returns evidence for each criterion.
+# Kagami
 
-[Quick start](#quick-start) · [How it works](#how-it-works) · [Verdicts](#verdicts) · [Review instructions](skills/kagami/SKILL.md) · [Tests](#tests)
+Kagami checks a finished [Niten](https://github.com/killabayte/niten) change against what you first asked for. One Codex reviewer, Astra, writes the acceptance criteria before it sees the plan. Then it inspects the change and cites the lines behind each verdict. Kagami reads every citation itself, so a PASS needs evidence that exists.
+
+[Interactive guide](https://killabayte.github.io/kagami/#walkthrough) · [Offline guide](https://github.com/killabayte/kagami/archive/refs/heads/gh-pages.zip) · [Quick start](#quick-start) · [Settings](#settings) · [Integration](docs/integration.md)
 
 ## Quick start
 
-Use macOS or Linux, Python 3.9+, Git and an authenticated Codex CLI. Start with a completed Niten run for a reviewed [Shogun](https://github.com/killabayte/shogun) plan. Keep the three trusted checkouts together in a tools directory outside the project under review.
+You need Python 3.9 or later, Git, Claude Code and an authenticated Codex CLI on macOS or Linux, and the [Niten skill](https://github.com/killabayte/niten#quick-start) with its Shogun run.
 
 ```sh
 git clone https://github.com/killabayte/kagami.git
 cd kagami
-python3 verify.py --help
+python3 install.py
 ```
 
-Set `RUN` to the actual Shogun run directory, then run the verifier from the Kagami checkout.
+The installer links `~/.claude/skills/kagami` (or `$CLAUDE_CONFIG_DIR/skills/kagami`) to this clone and says whether it finds the Codex CLI. Keep the clone in place. When Niten reports the work complete, and before you commit, ask in the same Claude Code session:
+
+> /kagami Check the result against my request.
+
+A check takes two turns of Astra at `max` effort, often 20 minutes or more. Claude runs it in the background, shows a short card at the end and asks you to rate the check from 1 to 5. For scripts, call the command directly:
 
 ```sh
-RUN="/absolute/path/to/project/.shogun/plans/RUN_ID"
-NITEN="$PWD/../niten/skills/niten/scripts/niten.py"
-python3 verify.py "$RUN" --niten "$NITEN"
+python3 verify.py /path/to/project/.shogun/plans/RUN_ID
 ```
 
-Use the same Niten helper that produced the implementation. Kagami reads its local [review instructions](skills/kagami/SKILL.md) directly. No separate skill installation is required.
+## How a change is accepted
 
-## How it works
-
-A change can follow a plan perfectly and still miss a user constraint. Suppose the task says to change staging only. Kagami records that boundary before reading a plan that might accidentally include production.
+A change can follow a plan perfectly and still miss what you asked. Suppose the task says to change staging only. Kagami records that boundary before it reads a plan that might also touch production.
 
 ```mermaid
 flowchart TD
-    A["Niten status and source checks"] --> B{"Complete and current?"}
+    A["Niten: complete"] --> B{"Inputs reviewed and unchanged?"}
     B -->|No| X["BLOCKED"]
-    B -->|Yes| C["Turn 1 · Derive criteria from the request"]
-    C --> D["Turn 2 · Inspect the plan and repositories"]
-    D --> E{"Same result and complete evidence?"}
+    B -->|Yes| C["Turn 1 · Criteria from your request only"]
+    C --> D["Turn 2 · Inspect the plan and the repositories"]
+    D --> E{"Every citation found, result unchanged?"}
     E -->|No| X
-    E -->|Yes| F{"All criteria pass?"}
+    E -->|Yes| F{"Every criterion passes?"}
     F -->|Yes| G["PASS"]
-    F -->|No| H["Report the responsible stage"]
+    F -->|No| H["The stage that must fix it"]
 ```
 
-1. **Check the handoff.** Kagami checks Niten status, the Shogun review ID, the four bound input files and the final Niten snapshot. Changed external sources stop the run.
-2. **Derive criteria.** A fresh Codex thread receives the task and ordered clarification sections from the Shogun context. The first turn allows no tool calls.
-3. **Inspect.** The same thread receives the numbered criteria, plan and repository paths. Kagami requires at least one successful command and exactly one verdict with evidence for each criterion.
-4. **Recheck.** Kagami repeats the handoff checks. A different thread, a changed result or incomplete evidence blocks acceptance.
+1. **Check the handoff.** Niten must report the work complete. The four Shogun files must be the ones Niten built from, and the sources must be the ones it saw at start. A source added later was never reviewed, so it stops the check.
+2. **Criteria.** A fresh Codex thread receives your task and your corrections, nothing else. The first turn allows no tool. Kagami keeps the numbered criteria before the next turn.
+3. **Inspection.** The same thread receives the plan, the repositories and any decision you took during Niten's reviews. It must run at least one read-only command and return one verdict per criterion, with the lines that decide it. A defect that no criterion covers goes into a separate list.
+4. **Evidence.** Kagami reads each cited line range from the result Niten accepted and looks for the quoted text. A PASS needs at least one cited line range, and every citation must be confirmed, or the PASS becomes BLOCKED. Kagami then repeats the handoff check: a change during the check blocks it.
 
 ## Verdicts
 
-The command prints JSON to standard output. For mixed results, the first applicable row wins.
+For mixed results, the first applicable row wins.
 
 | Verdict | Next step |
 | --- | --- |
-| `REQUIREMENT_CONFLICT` | Ask the user to resolve incompatible requirements. |
-| `BLOCKED` | Restore missing evidence or access, then verify again. |
-| `RESEARCH_GAP` | Return the missing fact to [Shinobi](https://github.com/killabayte/shinobi). |
-| `PLAN_DEFECT` | Revise the plan with Shogun and obtain a fresh review. |
-| `IMPLEMENTATION_DEFECT` | Return the failing criterion and evidence to Niten. |
-| `PASS` | Every criterion passed for this result. |
+| `REQUIREMENT_CONFLICT` | You decide which requirement wins, then the plan is revised. |
+| `BLOCKED` | Restore the missing evidence or access, then check again. |
+| `RESEARCH_GAP` | Research the missing fact with [Shinobi](https://github.com/killabayte/shinobi), then revise the plan. |
+| `PLAN_DEFECT` | Revise the plan with [Shogun](https://github.com/killabayte/shogun) and get a fresh review. |
+| `IMPLEMENTATION_DEFECT` | Repair the failed points with Niten, then check again. |
+| `PASS` | Commit and deliver. |
 
-**Exit codes** · `0` means PASS. `1` means the reviewer returned a non-passing verdict, including a reviewer-reported block. `2` means verification could not complete. Inspect `verdict` and `route` before automating recovery. The standalone command reports the next step and leaves repairs and retries to the caller.
+Kagami reports the next step and leaves repairs and retries to you or to [Kurama](https://github.com/killabayte/kurama). The command exits with `0` for PASS, `1` for any other verdict and `2` when the check could not complete.
 
-A completed review includes `criteria`, `checks`, the Codex thread ID, the requested model and effort, and two identifiers.
+## What a check leaves behind
 
-- `version` identifies the reviewed Shogun inputs using Niten's version calculation.
-- `result_sha256` identifies Niten's final snapshot, including repository paths, HEAD, index and working trees. A repair can change this digest while the plan stays the same.
+Kagami writes into the Shogun run, in `RUN/kagami/`, next to Niten's folder. Its own `.gitignore` keeps the folder out of Git.
 
-Keep any saved report outside the project. Re-run verification after a correction.
+| File | Content |
+| --- | --- |
+| `001/report.md` | The card: the result, each criterion with its evidence and cited lines, the next step |
+| `001/report.json` | The full reply: criteria, checks, models, identifiers, warnings, token counts, time |
+| `001/criteria.json` | The criteria, kept before the second turn |
+| `001/progress.jsonl` | Event types and times, no content |
+| `feedback.md` | Your ratings |
 
-## Model and data boundaries
+`report.json` holds two identifiers. `version` names the reviewed Shogun inputs. `result_sha256` names Niten's final snapshot: a repair changes it while the plan stays the same.
 
-[models.json](models.json) requests `gpt-6.3-astra` with `max` effort. Pass `--config /path/to/models.json` to use a compatible `solo` profile, including Shinobi's. The wrapper requires the literal effort setting `max`. The output records requested settings. Confirm access in the client before using a new profile.
+## Check again
 
-Codex must support JSON events, structured output, thread persistence and `exec resume`. The wrapper requests read-only access, disables web search and delegation, and checks tool events after each turn. The first-turn separation is a prompt boundary. A successful command alone cannot establish that the evidence is relevant or correct.
+- `kagami.py status RUN` shows the latest report and whether its PASS still holds. It holds while the request, the sources, Niten's approved result and your decisions in Niten are the ones the check saw, and the working tree or the last commit in every repository is that result. Commit everything Niten built, and nothing else, to keep it; the Shogun run folder does not count.
+- A commit after Niten's final review reopens the final review in Niten, so a new check waits for it. Check before you commit.
+- After a repair, check again. Each check is a new folder and a new Codex thread. An old PASS never counts for a new result.
 
-Use a trusted, isolated workspace without credentials or production access. Approved inputs and inspected content can reach the model provider. Codex retains thread data according to client settings. Niten's status command can maintain lock, ignore and snapshot metadata. Kagami does not apply repairs, push commits or deploy changes.
+## Settings
 
-## Tests
+| Setting | Default | How to change it |
+| --- | --- | --- |
+| Reviewer | Codex `gpt-6.3-astra` | `KAGAMI_MODEL` |
+| Effort | `max` | `KAGAMI_EFFORT`: `high`, `xhigh`, `max` or `ultra`. The report and the card name it. |
+| Niten helper | `~/.claude/skills/niten/scripts/niten.py` | `KAGAMI_NITEN`, or `--niten PATH`. Use the helper that built the change. |
+| Codex CLI | `codex` on `PATH` | `KAGAMI_CODEX` |
+| Kurama's profile | none | `--config FILE` with `{"solo": {"model": "…", "kagami": "max"}}`. It wins over the variables. |
 
-```sh
-python3 -m unittest discover -s tests -v
-```
+The skill sets no Claude model: Claude only runs the command and shows the card. The Codex call uses a read-only sandbox, ignores your Codex `config.toml`, turns web search and delegation off, and runs in an empty temporary folder. Kagami checks the event stream after each turn: a tool in the first turn, a file change, a web search or a model reroute blocks the check.
 
-Tests use simulated model events. They cover missing inspections, prohibited tools, incomplete evidence, mixed verdicts and changes during review. [Shinobi's integration test](https://github.com/killabayte/shinobi#development) accepts `SHINOBI_TEST_KAGAMI` set to this checkout and exercises the handoff through Shogun and Niten.
+## Data and safety
+
+- **Hosted model.** Your request, the plan and what Astra reads in the repositories go to the model provider. Codex keeps the thread according to your client settings. Your global `~/.codex/AGENTS.md` still applies to the reviewer, so keep it free of project hints.
+- **Read-only, with limits.** Astra reads the code and runs read-only commands. It does not run your test suite or deploy anything, and Kagami never repairs, commits or pushes. A trusted, isolated workspace without credentials or production access is still the right place for a check.
+- **What the script proves.** Kagami confirms that each cited line and quote exists in the files Niten's final review accepted, read from Niten's own snapshot. Quotes must match exactly, spaces and indentation included. Commands Astra runs are how it inspects, not evidence. Ignored files never count, and nothing is quoted from a citation it cannot confirm. Whether the evidence is relevant and sufficient is Astra's judgment, and the card shows it to you.
+- **Plain-text records.** Reports quote code. They stay in the ignored run folder: keep it private and delete old runs according to your retention policy. Niten's `status`, which Kagami calls, can update Niten's lock, ignore and snapshot files.
+
+## The family
+
+| Project | Role |
+| --- | --- |
+| [Shinobi](https://github.com/killabayte/shinobi) | Research and evidence |
+| [Shogun](https://github.com/killabayte/shogun) | Plan: Opus writes, Codex Astra reviews |
+| [Niten](https://github.com/killabayte/niten) | Implement: Opus builds each stage, Astra reviews it |
+| **Kagami** | Independent acceptance of the finished change |
+| [Kurama](https://github.com/killabayte/kurama) | Runs the whole chain, with your approval of the plan |
+| [Tengu](https://github.com/killabayte/tengu) | Periodic review of all of the above |
+
+[docs/integration.md](docs/integration.md) lists the commands, files and fields the siblings rely on.
+
+## Development
+
+- Run `make test` for the offline suite with a simulated Codex. Run `make test-family` to also check a real reviewed Shogun run and a completed Niten result from clones next to this one (`FAMILY=/path` to point elsewhere), and `make test-callers` to run Shinobi's suite against this checkout. Kurama's suite joins when its test double is updated (K16 in [improve/IDEAS.md](improve/IDEAS.md)). None of them needs model credits.
+- Read the [skill](skills/kagami/SKILL.md), the [reviewer's rules](skills/kagami/reviewer.md) or the [Python helper](skills/kagami/scripts/kagami.py).
+- To improve Kagami from real checks, open Claude Code in this clone and say "run the Kagami improvement cycle". The models follow [improve/README.md](improve/README.md).
+- To preview the guide, run `python3 -m http.server 8000 --directory site` and open `http://localhost:8000/`. To publish the committed guide, run `make publish-site`. This updates `gh-pages`.
+
+[MIT license](LICENSE) · Font licenses for [DM Sans](site/assets/fonts/dm-sans-LICENSE.txt) and [Instrument Serif](site/assets/fonts/instrument-serif-LICENSE.txt)

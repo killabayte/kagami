@@ -1,0 +1,366 @@
+"""The checks that matter, offline with simulated Codex. No account, model or network required.
+
+Set KAGAMI_TEST_SHOGUN and KAGAMI_TEST_NITEN to trusted shogun.py and niten.py to also run a check on a
+real reviewed Shogun run and a completed Niten result (FamilyTest).
+"""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "skills/kagami/scripts"))
+import kagami as k  # noqa: E402
+
+THREAD = "00000000-0000-0000-0000-000000000001"
+START = {"type": "thread.started", "thread_id": THREAD}
+END = {"type": "turn.completed", "usage": {"input_tokens": 3, "output_tokens": 2}}
+
+
+def command(code=0, status="completed"):
+    return {"type": "item.completed", "item": {"type": "command_execution", "command": "cat values.yaml",
+                                               "aggregated_output": "probe: on", "exit_code": code, "status": status}}
+
+
+def check(number=1, verdict="PASS", lines=None):
+    if lines is None:
+        lines = [dict(repo=1, path="values.yaml", start=2, end=2, quote="probe: on")]
+    return dict(id=number, verdict=verdict, evidence="values.yaml:2", lines=lines)
+
+
+def shogun_run(base):
+    run = base / ".shogun/plans/r1"
+    run.mkdir(parents=True)
+    (run / "state.json").write_text("{}")
+    return run
+
+
+def accepted_tree(repo):
+    """A Git repository and the tree Niten would accept: everything but ignored files and the Shogun run."""
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / ".git/info/exclude").write_text(".shogun/\n.env\n")
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+    return subprocess.run(["git", "-C", str(repo), "write-tree"], capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
+class TestEvents(unittest.TestCase):
+    def test_turn_two_needs_a_successful_read_only_command(self):
+        session, _, commands, _ = k.validate_events([START, command(), END], THREAD)
+        self.assertEqual((session, len(commands)), (THREAD, 1))
+        for items in ([], [command(1)], [command(0, "failed")]):
+            with self.subTest(items=items), self.assertRaisesRegex(ValueError, "inspection"):
+                k.validate_events([START, *items, END], THREAD)
+
+    def test_turn_one_uses_no_tool(self):
+        with self.assertRaisesRegex(ValueError, "command_execution item in turn 1"):
+            k.validate_events([START, command(), END], None)
+        with self.assertRaisesRegex(ValueError, "file_change item in turn 2"):
+            k.validate_events([START, command(), {"type": "item.completed", "item": {"type": "file_change"}}, END],
+                              THREAD)
+
+
+class TestEvidence(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name).resolve() / "app"
+        self.repo.mkdir()
+        (self.repo / "values.yaml").write_text("kind: Deployment\nprobe: on\n")
+        self.run = shogun_run(self.repo)
+        (self.repo / ".env").write_text("TOKEN=MARKER\n")
+        self.result = dict(version="v1", repos=[str(self.repo)],
+                           final={str(self.repo): {"work": accepted_tree(self.repo)}})
+        (self.repo / "late.yaml").write_text("probe: on\n")  # Not part of the accepted tree.
+
+    def grounded(self, row):
+        k.ground(self.run, self.result, [row])
+        return row
+
+    def test_confirmed_line_citation(self):
+        row = self.grounded(check())
+        self.assertEqual((row["verdict"], row["lines"][0]["excerpt"]), ("PASS", "probe: on"))
+
+    def test_unconfirmed_pass_is_blocked(self):
+        for lines in ([], [dict(repo=1, path="late.yaml", start=1, end=1, quote="probe: on")],
+                      [dict(repo=1, path=".env", start=1, end=1, quote="TOKEN=MARKER")],
+                      [dict(repo=1, path="values.yaml", start=1, end=1, quote="probe: on")],
+                      [dict(repo=1, path="values.yaml", start=2, end=2, quote="probe:  on")],
+                      [dict(repo=1, path="../app/values.yaml", start=2, end=2, quote="probe: on")]):
+            with self.subTest(lines=lines):
+                row = self.grounded(check(lines=lines))
+                self.assertEqual((row["verdict"], row["reviewer_verdict"]), ("BLOCKED", "PASS"))
+                self.assertNotIn("MARKER", json.dumps(row))
+
+    def test_commands_are_not_evidence(self):
+        row = self.grounded(dict(check(lines=[]), commands=[dict(command="cat .env", quote="MARKER")]))
+        self.assertEqual(row["verdict"], "BLOCKED")
+        self.assertNotIn("MARKER", json.dumps(row))
+
+
+class TestRouting(unittest.TestCase):
+    def test_precedence(self):
+        self.assertEqual(k.route(["a", "b"], [check(1, "PLAN_DEFECT"), check(2, "RESEARCH_GAP")]), "RESEARCH_GAP")
+        lowered = dict(check(), verdict="BLOCKED", reviewer_verdict="PASS")
+        self.assertEqual(k.route(["a", "b"], [lowered, check(2, "IMPLEMENTATION_DEFECT")]), "IMPLEMENTATION_DEFECT")
+        self.assertEqual(k.route(["a", "b"], [lowered, check(2)]), "BLOCKED")
+        other = [dict(verdict="IMPLEMENTATION_DEFECT", evidence="charts/prod.yaml:3 changed")]
+        self.assertEqual(k.route(["a"], [check()], other), "IMPLEMENTATION_DEFECT")
+        with self.assertRaises(ValueError):
+            k.route(["a", "b"], [check()])
+
+
+class TestInputs(unittest.TestCase):
+    def test_turn_one_sees_only_clarifications(self):
+        context = "## Background\nsecret\n## Clarifications (exact, in English)\n> Staging only\n## Open questions\n"
+        self.assertEqual(list(k.clarifications(context)), ["## Clarifications (exact, in English)", "> Staging only"])
+
+    def test_settings(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(k.settings(None), ("gpt-6.3-astra", "max"))
+            config = Path(tmp) / "kagami.json"
+            config.write_text(json.dumps({"solo": {"model": "gpt-pinned", "kagami": "max"}}))
+            os.environ["KAGAMI_EFFORT"] = "high"
+            self.assertEqual(k.settings(config), ("gpt-pinned", "max"))  # Kurama's profile wins.
+            config.write_text(json.dumps({"solo": {"model": "gpt-pinned", "kagami": "high"}}))
+            with self.assertRaisesRegex(ValueError, "max"):
+                k.settings(config)
+
+
+class TestCheck(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name).resolve() / "app"
+        self.repo.mkdir()
+        (self.repo / "values.yaml").write_text("kind: Deployment\nprobe: on\n")
+        self.run = shogun_run(self.repo)
+        self.tree = accepted_tree(self.repo)
+        self.snap = dict(
+            version="v1", repos=[str(self.repo)], final={str(self.repo): {"work": self.tree}},
+            decisions=[dict(scope="final", note="Keep the old alert name.", feedback="Rename the alert")],
+            documents={"task.md": "Check rollout", "plan.md": "Private plan",
+                       "context.md": "## Clarifications\nStaging\n## Other\nPrivate note"})
+        self.replies = [(THREAD, {"criteria": ["a"]}, [], [], {}),
+                        (THREAD, {"checks": [check()], "other": []}, [], [{"command": "cat"}], {})]
+        env = patch.dict(os.environ, {}, clear=False)
+        env.start()
+        self.addCleanup(env.stop)
+        for name in ("KAGAMI_MODEL", "KAGAMI_EFFORT"):
+            os.environ.pop(name, None)
+
+    def run_check(self, after=None):
+        with patch("kagami.snapshot", side_effect=[self.snap, after or self.snap]), \
+                patch("kagami.turn", side_effect=self.replies) as turn:
+            return k.verify(self.run, None, None), turn.call_args_list
+
+    def test_blind_then_inspect(self):
+        result, calls = self.run_check()
+        self.assertEqual((result["verdict"], result["model"], result["effort"]), ("PASS", "gpt-6.3-astra", "max"))
+        first, second = calls[0].args[3], calls[1].args[3]
+        self.assertIn("Staging", first)
+        for hidden in ("Private", str(self.repo), "old alert"):
+            self.assertNotIn(hidden, first)
+        self.assertIn("Private plan", second)
+        self.assertIn("Keep the old alert name.", second)
+
+    def test_report_stays_out_of_git(self):
+        self.run_check()
+        folder = self.run / "kagami"
+        self.assertEqual((folder / ".gitignore").read_text(), "*\n")
+        self.assertIn("Accepted: every criterion passed.", (folder / "001/report.md").read_text())
+        listed = subprocess.run(["git", "-C", str(self.repo), "status", "--porcelain", "--untracked-files=all"],
+                                capture_output=True, text=True, check=True).stdout
+        self.assertNotIn("kagami", listed)
+
+    def test_change_during_the_check_blocks(self):
+        with self.assertRaisesRegex(ValueError, "changed during the check"):
+            self.run_check(dict(self.snap, final={str(self.repo): {"work": "two"}}))
+
+    def test_reason_names_the_decisive_finding(self):
+        conflict = dict(verdict="REQUIREMENT_CONFLICT", evidence="Staging and production ask for opposite probes.")
+        self.replies[1] = (THREAD, {"checks": [check()], "other": [conflict]}, [], [{"command": "cat"}], {})
+        result, _ = self.run_check()
+        self.assertEqual(result["route"], "user")
+        self.assertIn("opposite probes", result["reason"])
+
+    def test_status(self):
+        self.run_check()
+        done, reopened = {"status": "complete", "changed_sources": []}, {"status": "final_review", "changed_sources": []}
+        moved = dict(self.snap, final={str(self.repo): {"work": "two"}})
+        for state, current, tree, holds in ((reopened, self.snap, self.tree, True),  # committed
+                                            (done, self.snap, "other", True),  # not committed yet
+                                            (done, moved, "other", False),  # Niten approved another result
+                                            (done, dict(self.snap, version="v2"), self.tree, False)):  # new request
+            with self.subTest(state=state, tree=tree), patch("kagami.niten_status", return_value=state), \
+                    patch("kagami.bound", return_value=current), patch("kagami.git_tree", return_value=tree):
+                self.assertEqual(k.status(self.run, None)["holds"], holds)
+
+
+class TestCodexProcess(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name).resolve()
+        self.tool = self.base / "codex"
+        env = patch.dict(os.environ, {"KAGAMI_CODEX": str(self.tool)})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def call(self, budget=600):
+        return k.turn(self.base, "gpt-test", "max", "prompt", k.time.monotonic() + budget, lambda n, e: None)
+
+    def test_failure_reason(self):
+        self.tool.write_text("#!/usr/bin/env python3\nimport json, sys\nsys.stdin.read()\n"
+                             "print(json.dumps({'type': 'error', 'message': 'model not available'}))\nsys.exit(1)\n")
+        self.tool.chmod(0o700)
+        with self.assertRaisesRegex(ValueError, "turn 1 failed: model not available"):
+            self.call()
+
+    def test_deadline_stops_what_a_launcher_started(self):
+        self.tool.write_text(f"#!/bin/sh\n{sys.executable} -c 'import time; time.sleep(30)'\n")
+        self.tool.chmod(0o700)
+        started = k.time.monotonic()
+        with patch("kagami.MIN_TURN", 0.1), self.assertRaisesRegex(ValueError, "ran out of time"):
+            self.call(budget=1)
+        self.assertLess(k.time.monotonic() - started, 10)
+
+
+SHOGUN, NITEN = os.getenv("KAGAMI_TEST_SHOGUN"), os.getenv("KAGAMI_TEST_NITEN")
+REVIEW = '''#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+args = sys.argv
+sys.stdin.read()
+schema = json.loads(Path(args[args.index("--output-schema")+1]).read_text())
+result = {"feedback": "Checked fixture", "findings": [], "resolved": []}
+if "decision" in schema["properties"]:
+    result["decision"] = "approve"
+Path(args[args.index("-o")+1]).write_text(json.dumps(result))
+print(json.dumps({"type": "turn.completed", "usage": {"input_tokens": 15, "output_tokens": 8}}))
+'''
+# A Kagami reviewer whose answer the test chooses through files next to it.
+REVIEWER = '''#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+here = Path(__file__).parent
+args = sys.argv
+prompt = sys.stdin.read()
+turn = 2 if "resume" in args else 1
+(here / f"prompt-{turn}.txt").write_text(prompt)
+print(json.dumps({"type": "thread.started", "thread_id": "00000000-0000-0000-0000-000000000001"}))
+if turn == 2:
+    print(json.dumps({"type": "item.completed", "item": {"type": "command_execution", "command": "cat values.yaml",
+                      "aggregated_output": "readinessProbe: true", "exit_code": 0, "status": "completed"}}))
+    result = json.loads((here / "answer.json").read_text())
+else:
+    result = {"criteria": ["Staging has a readiness probe", "Production stays unchanged"]}
+Path(args[args.index("-o")+1]).write_text(json.dumps(result))
+print(json.dumps({"type": "turn.completed", "usage": {"input_tokens": 9, "output_tokens": 4}}))
+'''
+
+
+@unittest.skipUnless(SHOGUN and NITEN, "Set KAGAMI_TEST_SHOGUN and KAGAMI_TEST_NITEN to trusted sibling helpers")
+class FamilyTest(unittest.TestCase):
+    """A real reviewed Shogun run and a completed Niten result, with simulated reviewers."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name).resolve()
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("SHOGUN_", "NITEN_", "KAGAMI_"))}
+        for name, body in (("codex", REVIEW), ("kagami-codex", REVIEWER)):
+            (self.base / name).write_text(body)
+            (self.base / name).chmod(0o700)
+        self.env.update(CLAUDE_CONFIG_DIR=str(self.base / "config"), GIT_CONFIG_GLOBAL=os.devnull,
+                        GIT_CONFIG_NOSYSTEM="1", PATH=str(self.base) + os.pathsep + os.environ["PATH"],
+                        NITEN_SHOGUN=SHOGUN, NITEN_CODEX=str(self.base / "codex"),
+                        KAGAMI_CODEX=str(self.base / "kagami-codex"), KAGAMI_NITEN=NITEN,
+                        SHOGUN_REVIEWER="gpt-6.3-astra", SHOGUN_REVIEWER_EFFORT="xhigh",
+                        NITEN_REVIEW_MODEL="gpt-6.3-astra", NITEN_REVIEW_EFFORT="xhigh")
+        self.app = self.base / "app"
+        git = ("git", "-C", self.app, "-c", "user.name=t", "-c", "user.email=t@example.invalid")
+        self.cmd("git", "init", "-q", self.app)
+        (self.app / "values-staging.yaml").write_text("environment: staging\nreadinessProbe: false\n")
+        (self.app / "values-production.yaml").write_text("environment: production\nreadinessProbe: false\n")
+        self.cmd(*git, "add", "-A")
+        self.cmd(*git, "commit", "-qm", "init")
+        (self.app / ".git/info/exclude").write_text(".shogun/\n")
+        out = self.cmd(sys.executable, SHOGUN, "init", "--source", self.app / "values-staging.yaml",
+                       data="Add a readiness probe to staging. Keep production unchanged.")
+        self.run_dir = Path(json.loads(out)["run"])
+        context = self.run_dir / "context.md"
+        context.write_text(context.read_text().replace(
+            "## Clarifications (exact, in English)\n",
+            "## Clarifications (exact, in English)\n> Keep staging in scope.\n", 1))
+        (self.run_dir / "plan.md").write_text("## Stage 1: Enable the staging probe\n"
+                                              "Set readinessProbe: true in values-staging.yaml only.\n")
+        self.assertEqual(json.loads(self.cmd(sys.executable, SHOGUN, "review", self.run_dir))["status"], "reviewed")
+        self.niten("start", "--repo", self.app, "--stage", "Enable the staging probe")
+        (self.app / "values-staging.yaml").write_text("environment: staging\nreadinessProbe: true\n")
+        self.niten("review", "--stage", "1")
+        self.assertEqual(self.niten("review", "--stage", "final")["status"], "complete")
+        self.commit = lambda: self.cmd(*git, "commit", "-qam", "Enable the staging probe")
+
+    def cmd(self, *args, data="", ok=(0,)):
+        proc = subprocess.run([str(a) for a in args], input=data, capture_output=True, text=True,
+                              env=self.env, cwd=self.app if self.app.exists() else self.base)
+        self.assertIn(proc.returncode, ok, proc.stderr + proc.stdout)
+        return proc.stdout
+
+    def niten(self, command, *args):
+        return json.loads(self.cmd(sys.executable, NITEN, command, self.run_dir, *args, data="Fixture passed"))
+
+    def kagami(self, *args, ok=(0, 1, 2)):
+        return json.loads(self.cmd(sys.executable, ROOT / "verify.py", self.run_dir, *args, ok=ok))
+
+    def answer(self, second_line="readinessProbe: false"):
+        (self.base / "answer.json").write_text(json.dumps({"other": [], "checks": [
+            dict(id=1, verdict="PASS", evidence="Staging enables the probe.",
+                 lines=[dict(repo=1, path="values-staging.yaml", start=2, end=2, quote="readinessProbe: true")]),
+            dict(id=2, verdict="PASS", evidence="Production keeps its value.",
+                 lines=[dict(repo=1, path="values-production.yaml", start=2, end=2, quote=second_line)])]}))
+
+    def test_accepted_result_and_commit(self):
+        self.answer()
+        result = self.kagami(ok=(0,))
+        self.assertEqual((result["verdict"], result["route"]), ("PASS", "done"))
+        first = (self.base / "prompt-1.txt").read_text()
+        self.assertIn("Keep staging in scope.", first)
+        self.assertNotIn("Stage 1", first)
+        status = [sys.executable, ROOT / "skills/kagami/scripts/kagami.py", "status", self.run_dir]
+        self.assertTrue(json.loads(self.cmd(*status))["holds"])
+        self.commit()
+        self.assertTrue(json.loads(self.cmd(*status))["holds"])
+
+    def test_invented_citation_is_not_a_pass(self):
+        self.answer(second_line="readinessProbe: unchanged")
+        result = self.kagami(ok=(1,))
+        self.assertEqual((result["verdict"], result["checks"][1]["reviewer_verdict"]), ("BLOCKED", "PASS"))
+
+    def test_unreviewed_source_blocks_before_any_model_call(self):
+        (self.run_dir / "sources/late.md").write_text("The feature must stay off.\n")
+        self.assertIn("sources/late.md", self.kagami(ok=(2,))["reason"])
+        self.assertFalse((self.base / "prompt-1.txt").exists())
+
+    def test_kurama_profile(self):
+        self.answer()
+        config = self.base / "kagami.json"
+        config.write_text(json.dumps({"solo": {"model": "gpt-6.3-astra", "kagami": "max"}}))
+        result = self.kagami("--config", config, ok=(0,))
+        self.assertEqual((result["model"], result["effort"]), ("gpt-6.3-astra", "max"))
+
+
+class TestPackaging(unittest.TestCase):
+    def test_skill_profile(self):
+        text = (ROOT / "skills/kagami/SKILL.md").read_text()
+        self.assertIn("name: kagami", text.split("---")[1])
+        self.assertIn("${CLAUDE_SKILL_DIR}/scripts/kagami.py", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
