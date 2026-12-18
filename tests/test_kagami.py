@@ -120,15 +120,10 @@ class TestInputs(unittest.TestCase):
         self.assertEqual(list(k.clarifications(context)), ["## Clarifications (exact, in English)", "> Staging only"])
 
     def test_settings(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(k.settings(None), ("gpt-6.3-astra", "max"))
-            config = Path(tmp) / "kagami.json"
-            config.write_text(json.dumps({"solo": {"model": "gpt-pinned", "kagami": "max"}}))
-            os.environ["KAGAMI_EFFORT"] = "high"
-            self.assertEqual(k.settings(config), ("gpt-pinned", "max"))  # Kurama's profile wins.
-            config.write_text(json.dumps({"solo": {"model": "gpt-pinned", "kagami": "high"}}))
-            with self.assertRaisesRegex(ValueError, "max"):
-                k.settings(config)
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(k.settings(), ("gpt-6.3-astra", "max"))
+            os.environ.update(KAGAMI_MODEL="gpt-pinned", KAGAMI_EFFORT="high")
+            self.assertEqual(k.settings(), ("gpt-pinned", "high"))
 
 
 class TestCheck(unittest.TestCase):
@@ -156,7 +151,7 @@ class TestCheck(unittest.TestCase):
     def run_check(self, after=None):
         with patch("kagami.snapshot", side_effect=[self.snap, after or self.snap]), \
                 patch("kagami.turn", side_effect=self.replies) as turn:
-            return k.verify(self.run, None, None), turn.call_args_list
+            return k.verify(self.run, None), turn.call_args_list
 
     def test_blind_then_inspect(self):
         result, calls = self.run_check()
@@ -346,13 +341,6 @@ class FamilyTest(unittest.TestCase):
         (self.run_dir / "sources/late.md").write_text("The feature must stay off.\n")
         self.assertIn("sources/late.md", self.kagami(ok=(2,))["reason"])
         self.assertFalse((self.base / "prompt-1.txt").exists())
-
-    def test_kurama_profile(self):
-        self.answer()
-        config = self.base / "kagami.json"
-        config.write_text(json.dumps({"solo": {"model": "gpt-6.3-astra", "kagami": "max"}}))
-        result = self.kagami("--config", config, ok=(0,))
-        self.assertEqual((result["model"], result["effort"]), ("gpt-6.3-astra", "max"))
 
 
 class TestPackaging(unittest.TestCase):

@@ -4,11 +4,11 @@ What the sibling projects rely on. Change any of it only together with the sibli
 
 ## Commands
 
-`python3 verify.py RUN [--niten PATH] [--config FILE]` is the stable entry point. It runs `skills/kagami/scripts/kagami.py verify` with the same arguments. `RUN` is a Shogun run folder (`.shogun/plans/<id>`) or its `plan.md`.
+`python3 verify.py RUN [--niten PATH]` is the stable entry point. It runs `skills/kagami/scripts/kagami.py verify` with the same arguments. `RUN` is a Shogun run folder (`.shogun/plans/<id>`) or its `plan.md`.
 
 | Command | Input | Output |
 | --- | --- | --- |
-| `verify RUN [--niten PATH] [--config FILE]` | none | One JSON object (below). Exit code `0` for PASS, `1` for any other verdict from the reviewer, `2` when the check could not complete. |
+| `verify RUN [--niten PATH]` | none | One JSON object (below). Exit code `0` for PASS, `1` for any other verdict from the reviewer, `2` when the check could not complete. |
 | `status RUN [--niten PATH]` | none | `report`, `attempt`, `verdict`, `route`, `finished`, `holds`, `note`, sometimes `detail`. A PASS holds only while the reviewed Shogun inputs still give the report's `version`, Niten reports no changed source, Niten's newest approved trees still equal `trees` and its user decisions still give `decisions`. Then either every repository's `HEAD^{tree}`, without the Shogun run folder, equals `trees`, or Niten is `complete`. The newest PASS counts unless a later check reached another verdict; a later check blocked before any verdict is shown as `latest`. |
 | `progress RUN` | none | `attempt`, `running`, `turn`, `commands`, `minutes`, `quiet_seconds` |
 | `feedback RUN` | stdin: `{"rating": 1-5, "change": "..."}` | `feedback`, `rating`, `attempt` |
@@ -34,7 +34,7 @@ A completed check prints `verdict`, `route` (`user`, `Shinobi`, `Shogun`, `Niten
 | `KAGAMI_NITEN` | the installed `skills/niten/scripts/niten.py` under `$CLAUDE_CONFIG_DIR` or `~/.claude` | Trusted Niten helper, overridden by `--niten` |
 | `KAGAMI_CODEX` | `codex` on `PATH` | Codex CLI |
 
-`--config FILE` takes Kurama's pinned profile, exactly `{"solo": {"model": "MODEL", "kagami": "max"}}`. It wins over the environment, and any other effort is refused.
+Kurama sets the model and effort in the environment. The former `--config` option has retired.
 
 ## Files
 
@@ -51,9 +51,9 @@ Shogun's review fingerprint covers `context.md` and `sources/`, and Niten's snap
 | Sibling | Uses |
 | --- | --- |
 | Shogun | Kagami reads `state.json` (`review.id`), `task.md`, `context.md`, `settings.json` and `plan.md`. Turn 1 receives `task.md` and the `## Clarifications` sections of `context.md`, found as Shogun finds sections: lines that start with `## `, split on newline characters only. |
-| Niten | Kagami calls `niten.py status RUN` and requires `status: complete` and no `changed_sources`. It recomputes Niten's version (`binding()` in `niten.py`) and reads `niten/<version>/session.json`: `binding`, `repos`, `final`, `sources` and `accepted`, and the accepted trees in `niten/<version>/objects-<n>`. The files under `sources/` must be the ones Niten pinned at start,, each resolving to the same target. Accepted user decisions go to turn 2 only. This read of Niten's private file stays until Niten reports these fields itself (K5 in `improve/IDEAS.md`). |
+| Niten | Kagami calls `niten.py status RUN` and requires `status: complete` and no `changed_sources`. It recomputes Niten's version (`binding()` in `niten.py`) and reads `niten/<version>/session.json`: `binding`, `repos`, `final`, `sources` and `accepted`, and the accepted trees in `niten/<version>/objects-<n>`. The files under `sources/` must be the ones Niten pinned at start, each resolving to the same target. Accepted user decisions go to turn 2 only. This read of Niten's private file stays until Niten reports these fields itself (K5 in `improve/IDEAS.md`). |
 | Shinobi | `RESEARCH_GAP` sends the user back to Shinobi. Shinobi's `test_full_pipeline` copies `tests/mock_cli.py` as its `codex` command and runs `verify.py RUN --niten PATH` from the checkout in `SHINOBI_TEST_KAGAMI`. |
-| Kurama | Writes `kagami.json` in the `--config` form, calls `verify.py RUN --niten PATH --config FILE`, accepts exit codes 0, 1 and 2, and checks `model`, `effort == "max"`, `criteria`, check `id`s, non-empty `evidence` and `reason`. Its `doctor` requires `skills/kagami/SKILL.md`. Its simulated Codex (`tests/provider.py`) must send `status: "completed"` on the inspection command and one confirmed line citation per PASS, and its tests must drop `KAGAMI_*` variables (K16). |
+| Kurama | Calls `verify.py RUN --niten PATH`, handles exits 0, 1 and 2, checks the requested profile, routes the verdict and links the Markdown card. Recovery needs both result identifiers from Niten. |
 | Tengu | Reviews this repository (`skills/tengu/targets.json`). |
 
 ## Tested revisions
@@ -63,6 +63,7 @@ Shogun's review fingerprint covers `context.md` and `sources/`, and Niten's snap
 | Shogun | e6a372e | CI and `make test-family` |
 | Niten | b346afa | CI and `make test-family` |
 | Shinobi | 355d937 | CI and `make test-callers` run its suite with this checkout as Kagami |
-| Kurama | 1b0da77 | Not run yet: its simulated Codex sends no citation and no command `status`, so 10 of its 29 tests fail against this checkout. Its real engine needs no change. K16 in `improve/IDEAS.md` holds the change; Kurama's work is planned after the other members. |
+| Kurama | cac8011 | Caller suite on the alignment branch. Move this pin after merge. |
+| Tengu | 22a5ae9 | Native skill for Kurama’s handoff test |
 
 To move a pin, run `make test-family` and `make test-callers` against the new sibling commit, then update `.github/workflows/ci.yml` and this table in the same pull request.

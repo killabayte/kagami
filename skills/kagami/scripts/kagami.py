@@ -99,16 +99,9 @@ def save(path, text):
 
 # Settings ---------------------------------------------------------------------------------------
 
-def settings(config):
-    """Kurama passes its pinned profile with --config. Everyone else uses the environment."""
-    if config:
-        cfg = json.loads(Path(config).read_text(encoding="utf-8"))["solo"]
-        model, effort = cfg["model"], cfg["kagami"]
-        if effort != "max":
-            raise ValueError("A --config profile must request max effort")
-    else:
-        model = os.environ.get("KAGAMI_MODEL") or MODEL
-        effort = os.environ.get("KAGAMI_EFFORT") or "max"
+def settings():
+    model = os.environ.get("KAGAMI_MODEL") or MODEL
+    effort = os.environ.get("KAGAMI_EFFORT") or "max"
     if not isinstance(model, str) or not model.strip():
         raise ValueError("Set a reviewer model in KAGAMI_MODEL")
     if effort not in EFFORTS:
@@ -514,8 +507,8 @@ def finish(attempt, report):
 
 # Commands ---------------------------------------------------------------------------------------
 
-def verify(run, helper, config):
-    model, effort = settings(config)
+def verify(run, helper):
+    model, effort = settings()
     rules = RULES.read_text(encoding="utf-8")
     deadline = time.monotonic() + DEADLINE
     attempt = new_attempt(run)
@@ -694,7 +687,6 @@ def main(argv=None):
     check = sub.add_parser("verify", help="run one check (two Codex turns)")
     check.add_argument("run", help="Shogun run folder or its plan.md")
     check.add_argument("--niten", help="trusted niten.py (default $KAGAMI_NITEN, else the installed skill)")
-    check.add_argument("--config", help="Kurama's pinned profile: {\"solo\": {\"model\": M, \"kagami\": \"max\"}}")
     look = sub.add_parser("status", help="latest report and whether its PASS still holds")
     look.add_argument("run")
     look.add_argument("--niten")
@@ -706,7 +698,7 @@ def main(argv=None):
             raise ValueError("The check was stopped from outside before it finished")
         signal.signal(signal.SIGTERM, stopped)
         try:
-            result = verify(shogun_run(args.run), niten_helper(args.niten), args.config)
+            result = verify(shogun_run(args.run), niten_helper(args.niten))
         except Exception as exc:  # Every failure is a BLOCKED report with exit code 2.
             reason = str(exc) if isinstance(exc, (ValueError, OSError)) else f"{type(exc).__name__}: {exc}"
             out = dict(verdict="BLOCKED", route="user", reason=reason)

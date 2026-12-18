@@ -17,17 +17,17 @@ test-family:
 	KAGAMI_TEST_NITEN="$(abspath $(FAMILY))/niten/skills/niten/scripts/niten.py" \
 	python3 -m unittest discover -s tests -v
 
-# Shinobi's suite against this checkout, linked as kagami into a temporary family folder.
-# Kurama's suite joins once its simulated Codex sends citations (K16 in improve/IDEAS.md).
+# Exercise both callers with this checkout as Kagami.
 test-callers:
 	@set -eu; family=$$(mktemp -d); trap 'rm -rf "$$family"' EXIT; \
-	for name in shogun niten shinobi; do ln -s "$(abspath $(FAMILY))/$$name" "$$family/$$name"; done; \
+	for name in shogun niten shinobi kurama tengu; do ln -s "$(abspath $(FAMILY))/$$name" "$$family/$$name"; done; \
 	ln -s "$(CURDIR)" "$$family/kagami"; \
 	test "$$(cd "$$family/kagami" && pwd -P)" = "$$(pwd -P)"; \
 	unset KAGAMI_CODEX KAGAMI_MODEL KAGAMI_EFFORT KAGAMI_NITEN; \
 	(cd "$$family/shinobi" && SHINOBI_TEST_SHOGUN="$$family/shogun/.claude/skills/shogun/shogun.py" \
 	  SHINOBI_TEST_NITEN="$$family/niten/skills/niten/scripts/niten.py" SHINOBI_TEST_KAGAMI="$$family/kagami" \
-	  python3 -m unittest discover -s tests)
+	  python3 -m unittest discover -s tests); \
+	(cd "$$family/kurama" && TEST_FAMILY="$$family" python3 -m unittest discover -s tests)
 
 # Publish just the committed static files; concurrent updates fail a normal fast-forward push.
 publish-site:

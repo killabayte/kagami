@@ -91,7 +91,6 @@ Kagami writes into the Shogun run, in `RUN/kagami/`, next to Niten's folder. Its
 | Effort | `max` | `KAGAMI_EFFORT`: `high`, `xhigh`, `max` or `ultra`. The report and the card name it. |
 | Niten helper | `~/.claude/skills/niten/scripts/niten.py` | `KAGAMI_NITEN`, or `--niten PATH`. Use the helper that built the change. |
 | Codex CLI | `codex` on `PATH` | `KAGAMI_CODEX` |
-| Kurama's profile | none | `--config FILE` with `{"solo": {"model": "…", "kagami": "max"}}`. It wins over the variables. |
 
 The skill sets no Claude model: Claude only runs the command and shows the card. The Codex call uses a read-only sandbox, ignores your Codex `config.toml`, turns web search and delegation off, and runs in an empty temporary folder. Kagami checks the event stream after each turn: a tool in the first turn, a file change, a web search or a model reroute blocks the check.
 
@@ -117,7 +116,7 @@ The skill sets no Claude model: Claude only runs the command and shows the card.
 
 ## Development
 
-- Run `make test` for the offline suite with a simulated Codex. Run `make test-family` to also check a real reviewed Shogun run and a completed Niten result from clones next to this one (`FAMILY=/path` to point elsewhere), and `make test-callers` to run Shinobi's suite against this checkout. Kurama's suite joins when its test double is updated (K16 in [improve/IDEAS.md](improve/IDEAS.md)). None of them needs model credits.
+- Run `make test` for the offline suite with a simulated Codex. Run `make test-family` to also check a real reviewed Shogun run and a completed Niten result from clones next to this one (`FAMILY=/path` to point elsewhere), and `make test-callers` to run Shinobi’s and Kurama’s suites against this checkout. None of them needs model credits.
 - Read the [skill](skills/kagami/SKILL.md), the [reviewer's rules](skills/kagami/reviewer.md) or the [Python helper](skills/kagami/scripts/kagami.py).
 - To improve Kagami from real checks, open Claude Code in this clone and say "run the Kagami improvement cycle". The models follow [improve/README.md](improve/README.md).
 - To preview the guide, run `python3 -m http.server 8000 --directory site` and open `http://localhost:8000/`. To publish the committed guide, run `make publish-site`. This updates `gh-pages`.

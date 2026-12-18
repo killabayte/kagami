@@ -49,12 +49,24 @@ jobs:
           ref: 355d937a861812be1c30e3a17297c9030658be3e
           path: shinobi
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: killabayte/kurama
+          ref: cac801105db21644bab28f605cb10ec64d12442f
+          path: kurama
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: killabayte/tengu
+          ref: 22a5ae99215afb002bc24e5f61698102c66c128a
+          path: tengu
+          persist-credentials: false
       - name: Run this suite with real Shogun and Niten; a skipped family test fails
         working-directory: kagami
         run: |
           set -o pipefail
           make test-family 2>&1 | tee family.log
           ! grep -q "skipped" family.log
-      - name: Run Shinobi's suite against this checkout
+      - name: Run both callers against this checkout
         working-directory: kagami
         run: make test-callers

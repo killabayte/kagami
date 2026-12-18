@@ -2,7 +2,7 @@
 
 One entry per idea. Status is `open`, `accepted N` (merged in cycle N), `rejected N` with the condition that reopens it, or `watch`. Code references are for commit 3b224d9, the state before cycle 0, unless an entry says otherwise.
 
-Two independent reviews, Fable 5.2 and Astra 6.3 at `xhigh` (2026-12-17), produced these ideas; see `research/cycle-0/`. Cycle 0 applied the Kagami side of most of them. What is still open needs a sibling change or the case runner (K11). The owner plans every Kurama change (K7, K9, K13, K14, K16) after the other members, in one pass.
+Two independent reviews, Fable 5.2 and Astra 6.3 at `xhigh` (2026-12-17), produced these ideas; see `research/cycle-0/`. Cycle 0 applied the Kagami side of most of them. What is still open needs a sibling change or the case runner (K11). The Kurama follow-up covers K9, K13, K14 and K16. K7 still needs measurement.
 
 ## K1. A PASS needs evidence that the script can find (accepted 0)
 
@@ -42,7 +42,7 @@ Two independent reviews, Fable 5.2 and Astra 6.3 at `xhigh` (2026-12-17), produc
 - **Change.** Niten's own stderr, its status and changed sources, Codex's `turn.failed` or `error` message, a missing Codex or Niten named with its variable; one deadline of 3,300 seconds for the whole check.
 - **Check.** `test_niten_preconditions`, `test_failure_reason`, `test_deadline`, `test_cli_reports_a_blocked_check`.
 
-## K7. The same request keeps the same criteria (open, waits for Kurama)
+## K7. The same request keeps the same criteria (open, measure first)
 
 - **Problem.** Every check derives new criteria, so a repair can be judged against other criteria than the ones it failed, and the repair loop need not converge (Fable, inferred from the code).
 - **Change.** Criteria are now kept per check (`criteria.json`). Open: reuse them for a later check of the same request and reviewer text, with one fresh turn. Kurama's double asserts a blind call before each inspection and reserves two units, so reuse waits for Kurama. Measure with K11 first.
@@ -52,9 +52,9 @@ Two independent reviews, Fable 5.2 and Astra 6.3 at `xhigh` (2026-12-17), produc
 - **Problem.** A user started Kagami with two absolute paths and read raw JSON. Nothing told the user that the check exists or that it must run before the commit.
 - **Change.** A thin skill that runs the helper and shows the card; Claude never judges. Astra argued for a command only, because a Claude wrapper adds a participant; the skill keeps the verdict in the script and only relays it, which keeps the family's `/name` flow. Open in Niten: the final card names "/kagami before you commit".
 
-## K9. Settings as in the family (accepted 0; `--config` open, Kurama)
+## K9. Settings as in the family (accepted 0, follow-up candidate)
 
-- **Change.** `KAGAMI_MODEL`, `KAGAMI_EFFORT`, `KAGAMI_NITEN`, `KAGAMI_CODEX`; `models.json` removed. `--config` keeps Kurama's exact `solo` form and the `max` check. Open: retire `--config` when Kurama passes the variables.
+- **Change.** `KAGAMI_MODEL`, `KAGAMI_EFFORT`, `KAGAMI_NITEN`, `KAGAMI_CODEX`; `models.json` removed. Kurama now passes the variables. Remove `--config`.
 
 ## K10. The family's shell and Kagami's own contract tests (accepted 0)
 
@@ -69,34 +69,33 @@ Two independent reviews, Fable 5.2 and Astra 6.3 at `xhigh` (2026-12-17), produc
 - **Problem.** Turn 1 can drop an obligation, and turn 2 then passes every criterion it was given (Astra).
 - **Change.** Number the task and clarification blocks; each criterion names its blocks, and every block is covered or marked superseded. Keep `criteria` a list of strings for Kurama. Risk: false blocks from over-segmentation.
 
-## K13. Kurama never reuses a receipt for another result (open, Kurama backlog)
+## K13. Kurama never reuses a receipt for another result (Kurama candidate)
 
 - **Problem.** After an interruption, Kurama consumed a saved PASS for a result that changed and passed Niten's final review again (Astra, reproduced).
 - **Change.** In Kurama's `verify`, compare the receipt's `version` and `result_sha256` with the live result before using it.
 
-## K14. Reviewer text never becomes a user clarification (open, Kurama backlog and Shogun)
+## K14. Reviewer text never becomes a user clarification (Kurama candidate, Shogun open)
 
 - **Problem.** Kurama writes Kagami observations into Background as JSON that keeps U+2028; Kagami's `splitlines()` turned one into a `## Clarifications` section (Astra, reproduced). A direct clarification holding a `## ` line loses what follows (Shogun).
-- **Change.** Done in Kagami: sections split on newline characters only. Open: Kurama escapes line separators; Shogun quotes direct clarifications as Shinobi does (Shinobi S4), and later exposes user turns as data.
+- **Change.** Done in Kagami: sections split on newline characters only. Kurama escapes line separators. Still open until Shogun quotes direct clarifications as Shinobi does (Shinobi S4), and later exposes user turns as data.
 
 ## K15. A commit after Niten's final review keeps the check possible (open, Niten N3)
 
 - **Problem.** Committing the approved change turns Niten's `complete` into `final_review`, so Kagami refuses (Fable, reproduced).
 - **Change.** Niten N3. Until then the skill, the README and the reason say "check before you commit", and `status` confirms a commit that equals the accepted tree.
 
-## K16. Kurama's tests speak today's Kagami contract (open, Kurama backlog)
+## K16. Kurama's tests speak today's Kagami contract (Kurama candidate)
 
 - **Problem.** Kurama's simulated Codex sends a bare `command_execution` item and a check with no citation, so 10 of its 29 tests fail against cycle 0: no successful inspection, then BLOCKED. Its tests also inherit `KAGAMI_CODEX`, so an exported real CLI would be called from the offline suite (both round-2 reviewers).
-- **Change.** In `tests/provider.py`: the inspection item gets `command`, `aggregated_output` and `status: "completed"`; each check gets `lines: [{repo: 1, path: "values.yaml", start: 1, end: 1, quote: "ready"}]`, `commands: []`, and the answer `other: []`. In `tests/test_pipeline.py`: drop every `KAGAMI_*` variable from the inherited environment. Tried in cycle 0: 29 of 29 pass against both Kagami 3b224d9 and cycle 0. Then add Kurama back to Kagami's `make test-callers` and CI, pinned to that commit.
-- **When.** The owner plans all Kurama changes after the other members, in one pass. Until then Kagami's CI runs Shinobi's suite only, and Kurama's real engine works unchanged.
+- **Change.** The simulated inspection now has a completed command and a confirmed citation. Tests use an isolated environment. CI and `make test-callers` run both callers.
 
 ## K17. The global Codex instructions reach the reviewer (watch)
 
 - `--ignore-user-config` skips `config.toml`, not `~/.codex/AGENTS.md` (Fable). A dedicated `CODEX_HOME` would isolate it but needs the user's login there. The README asks the user to keep that file free of project hints.
 
-## K18. Stale family references (open, Shinobi)
+## K18. Stale family references (Shinobi candidate)
 
-- Shinobi's README and integration notes still name Murakumo, and its CI pins Kagami 3b224d9. Move the pin after this cycle merges.
+- Shinobi’s follow-up names Kurama and tests Kagami a686267. Its old S10 note about a shared models file is obsolete.
 
 ## K19. Niten's review patches follow Git replacement objects (open, Niten)
 
