@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f5ef">
+  <title>Kagami — Check the finished change against your request</title>
+  <meta name="description" content="Kagami asks one independent Codex reviewer to write acceptance criteria from your request before it sees the plan, then checks every cited line itself.">
+  <meta property="og:title" content="Kagami — Does it do what you asked?">
+  <meta property="og:description" content="Two examples show how Kagami fixes the criteria first, catches a plan that touched production and accepts a sound change.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://killabayte.github.io/kagami/assets/kagami.webp">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='13' fill='%23142038'/%3E%3Ccircle cx='32' cy='32' r='19' fill='%23ffb19b'/%3E%3Crect x='8' y='30' width='48' height='4' fill='%23142038'/%3E%3C/svg%3E">
+  <link rel="preload" href="assets/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="guide.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast wrap">
+    <a class="brand" href="#main"><span class="crest" aria-hidden="true"></span>Kagami</a>
+    <nav aria-label="Primary"><a href="#walkthrough">Walkthrough</a><a href="#install">Install</a><a class="nav-repo" href="https://github.com/killabayte/kagami">GitHub</a></nav>
+  </header>
+  <main id="main">
+    <section class="cover wrap" aria-labelledby="cover-title">
+      <div class="cover-copy">
+        <p class="kicker"><span aria-hidden="true"></span> Independent acceptance</p>
+        <h1 id="cover-title">Does it do<br><em>what you asked?</em></h1>
+        <p class="lede">Kagami checks a finished Niten change against your original request. One Codex reviewer writes the criteria before it sees the plan, then cites the evidence for each one. Kagami reads every citation itself.</p>
+        <div class="actions"><a class="button primary" href="#walkthrough">View the examples</a><a class="text-link" href="#install">Install Kagami</a></div>
+      </div>
+      <figure class="print"><img src="assets/kagami.webp" width="1536" height="1024" fetchpriority="high" alt="A kingfisher leans from a branch over still indigo water. The water mirrors the bird and a coral sun."></figure>
+    </section>
+
+    <section class="walk wrap" id="walkthrough" aria-labelledby="walk-title">
+      <div class="section-intro">
+        <div><p class="kicker"><span aria-hidden="true"></span> Interactive walkthrough</p><h2 id="walk-title">How Kagami accepts a change</h2></div>
+        <p>Choose an example. See how a plan that quietly touched production is caught, or how a sound change is accepted with its evidence.</p>
+      </div>
+      <div class="case-picker" aria-label="Acceptance examples" role="group" hidden>
+        <button type="button" aria-pressed="true" data-case="boundary">Plan missed a boundary</button>
+        <button type="button" aria-pressed="false" data-case="accepted">Accepted change</button>
+      </div>
+      <div class="desk">
+        <aside class="rail">
+          <div class="rail-top"><span class="mini-mark" aria-hidden="true"></span><span class="mono">Check notes</span></div>
+          <div class="rail-label">Original request</div>
+          <blockquote id="request">“Add a readiness probe to staging. Keep production unchanged.”</blockquote>
+          <div class="rail-label">People &amp; tools</div>
+          <dl class="roles"><div><dt>Astra</dt><dd>Reviewer</dd></div><div><dt>Niten</dt><dd>Built the change</dd></div><div><dt>Kagami</dt><dd>Checks the evidence</dd></div><div><dt>You</dt><dd>Request &amp; rating</dd></div></dl>
+        </aside>
+        <div class="sheet">
+          <div id="stages" class="stages" role="group" aria-label="Walkthrough stages" hidden></div>
+          <article data-scenario="boundary">
+            <noscript><h3 class="static-case">Plan missed a boundary</h3></noscript>
+            <section class="frame" data-stage="Handoff">
+              <p class="state">Kagami / Handoff</p><h3>Start from a finished, reviewed result.</h3>
+              <p>Niten reports the work complete. Kagami confirms that the task, the plan and the sources are the ones Niten built from, and that nothing was added since.</p>
+              <div class="excerpt"><span>niten status</span><p>complete · stage final · no changed sources</p></div>
+            </section>
+            <section class="frame" data-stage="Criteria">
+              <p class="state">Astra / Turn 1, no tools</p><h3>Write the criteria from your words only.</h3>
+              <p>A fresh Codex thread sees your request and your corrections. It sees no plan and no repository, so the plan cannot shape what counts as done.</p>
+              <ol class="evidence" aria-label="Criteria"><li><b>1</b> Staging has a readiness probe.</li><li><b>2</b> Production values are unchanged.</li></ol>
+            </section>
+            <section class="frame" data-stage="Inspect">
+              <p class="state">Astra / Turn 2, read-only</p><h3>Now read the plan and the change.</h3>
+              <p>The same thread gets the plan and the repositories. Stage 2 of the plan edits a shared default that production renders from, and Niten built exactly that.</p>
+              <div class="excerpt"><span>plan.md · stage 2</span><p>Set <code>readinessProbe: true</code> in <code>values.yaml</code> for all environments.</p></div>
+            </section>
+            <section class="frame" data-stage="Evidence">
+              <p class="state alert">Kagami / Evidence</p><h3>Kagami reads the cited line itself.</h3>
+              <p>Astra cites the file, the lines and a short quote. Kagami opens them in the reviewed repository and finds the quote. A citation it cannot find never counts as a pass.</p>
+              <div class="excerpt"><span>values.yaml · line 2 · repository 1</span><p><code>readinessProbe: true</code> · read by staging and production</p></div>
+            </section>
+            <section class="frame" data-stage="Verdict">
+              <p class="state alert">Kagami / Not accepted</p><h3>The plan misses the request.</h3>
+              <p>Criterion 2 fails because the plan told Niten to change a shared value. The card names the stage that must fix it and keeps the report in the run.</p>
+              <div class="excerpt"><span>report.md · next step</span><p>Revise the plan with <code>/shogun</code> on the same run and get a fresh review.</p></div>
+            </section>
+          </article>
+          <article data-scenario="accepted">
+            <noscript><h3 class="static-case">Accepted change</h3></noscript>
+            <section class="frame" data-stage="Handoff">
+              <p class="state">Kagami / Handoff</p><h3>Check before you commit.</h3>
+              <p>Niten reports the work complete. You ask for the check in the same conversation, before you commit.</p>
+              <div class="excerpt"><span>Claude Code</span><p><code>/kagami Check the result against my request.</code></p></div>
+            </section>
+            <section class="frame" data-stage="Criteria">
+              <p class="state">Astra / Turn 1, no tools</p><h3>The same two criteria.</h3>
+              <p>Your request has not changed, so the criteria say the same. Kagami keeps them before the inspection starts.</p>
+              <ol class="evidence" aria-label="Criteria"><li><b>1</b> Staging has a readiness probe.</li><li><b>2</b> Production values are unchanged.</li></ol>
+            </section>
+            <section class="frame" data-stage="Inspect">
+              <p class="state">Astra / Turn 2, read-only</p><h3>One verdict and cited lines per criterion.</h3>
+              <p>This plan changes the staging overlay only. Astra reads both files and runs read-only commands to look around, then cites the lines that decide each criterion.</p>
+              <ul class="evidence" aria-label="Citations"><li><b>1</b> values-staging.yaml 4–6</li><li><b>2</b> values-production.yaml 4</li></ul>
+            </section>
+            <section class="frame" data-stage="Evidence">
+              <p class="state">Kagami / Evidence</p><h3>Every citation is confirmed.</h3>
+              <p>Kagami finds the quoted lines in both files of the accepted result. Nothing changed during the check.</p>
+              <div class="excerpt"><span>values-staging.yaml · lines 4–6 · repository 1</span><p><code>readinessProbe:<br>&nbsp;&nbsp;httpGet: {path: /ready, port: 8080}</code></p></div>
+            </section>
+            <section class="frame" data-stage="Verdict">
+              <p class="state ready">Kagami / Accepted</p><h3>Commit and deliver.</h3>
+              <p>Claude shows the card and asks you to rate the check from 1 to 5. After you commit, <code>status</code> confirms that the commit is the accepted result.</p>
+              <div class="excerpt"><span>Summary card</span><p>Accepted. Staging has the probe; production is unchanged. Report: <code>.shogun/plans/&lt;id&gt;/kagami/001/report.md</code></p></div>
+            </section>
+          </article>
+          <div class="playback" hidden><span id="counter" aria-live="polite"></span><div><button id="back" type="button">Back</button><button id="forward" type="button">Next stage</button></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="install" id="install" aria-labelledby="install-title">
+      <div class="install-inner wrap">
+        <div><p class="kicker"><span aria-hidden="true"></span> Quick start</p><h2 id="install-title">Install <em>Kagami</em></h2>
+          <p>Use Python 3.9 or later, Git, Claude Code and an authenticated Codex CLI on macOS or Linux. Install <a href="https://github.com/killabayte/niten">Niten</a> to build the change. Keep the clone in place after installation.</p>
+        </div>
+        <div class="terminal"><div class="command-head"><span>Terminal</span><button type="button" data-copy="commands" hidden>Copy commands</button></div>
+          <pre id="commands">git clone https://github.com/killabayte/kagami.git
+cd kagami
+python3 install.py</pre>
+          <div class="command-head"><span>Then in Claude Code, after Niten</span><button type="button" data-copy="invocation" hidden>Copy prompt</button></div>
+          <p id="invocation" class="prompt">/kagami Check the result against my request.</p>
+          <span id="copy-status" class="sr" role="status"></span>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap"><a class="brand" href="#main"><span class="crest" aria-hidden="true"></span>Kagami</a><div><a href="https://killabayte.github.io/shogun/">Shogun guide</a><a href="https://killabayte.github.io/niten/">Niten guide</a><a href="https://killabayte.github.io/shinobi/">Shinobi guide</a><a href="https://github.com/killabayte/kagami/archive/refs/heads/gh-pages.zip">Offline HTML</a><a href="https://github.com/killabayte/kagami">Source on GitHub</a><a href="https://github.com/killabayte/kagami/blob/main/LICENSE">MIT license</a></div></footer>
+</body>
+</html>
