@@ -1,0 +1,109 @@
+# Ideas
+
+One entry per idea. Status is `open`, `accepted N` (merged in cycle N), `rejected N` with the condition that reopens it, or `watch`. Code references are for commit 3b224d9, the state before cycle 0, unless an entry says otherwise.
+
+Two independent reviews, Fable 5.2 and Astra 6.3 at `xhigh` (2026-12-17), produced these ideas; see `research/cycle-0/`. Cycle 0 applied the Kagami side of most of them. What is still open needs a sibling change or the case runner (K11). The owner plans every Kurama change (K7, K9, K13, K14, K16) after the other members, in one pass.
+
+## K1. A PASS needs evidence that the script can find (accepted 0)
+
+- **Problem.** Evidence was any non-empty string, and one successful command was enough (`verify.py:36`, `:54-71`, `:119-132`). Both reviewers reproduced a PASS, exit code 0, with one `true` command and citations of files that do not exist.
+- **Change.** Each check carries `lines` (repository, path, line range, exact quote). Kagami reads every cited range from the working tree that Niten's final review accepted (Niten's object store), so ignored files, links and the Shogun run never count, and it returns no quote or excerpt for an unconfirmed citation. A PASS without a line citation it can confirm becomes BLOCKED with `reviewer_verdict: "PASS"`. The script only lowers a verdict. Command citations were tried in rounds 1 to 10 and removed: matching a cited command to one that ran needs shell parsing, and every round found a new way it went wrong, while a command never decided a PASS alone.
+- **Check.** `TestEvidence`, `FamilyTest.test_invented_citation_is_not_a_pass`.
+- **Open.** Whether a cited file also appeared in a command of turn 2 is not recorded yet (Fable): a relevance signal for a later cycle.
+
+## K2. A defect that no criterion covers has a place (accepted 0)
+
+- **Problem.** Turn 2 had to return exactly one row per criterion. An extra row for a regression outside the criteria blocked the run after both paid turns (Fable, reproduced).
+- **Change.** `other`: non-PASS findings outside the criteria, counted for the verdict.
+- **Check.** `test_findings_outside_the_criteria`, `FamilyTest.test_defect_outside_the_criteria`.
+
+## K3. Every check leaves a report, and a PASS can be checked later (accepted 0)
+
+- **Problem.** Kagami printed JSON and stored nothing (`verify.py:183-185`). A rerun could not find a current PASS, nothing showed whether a commit is the accepted result, and there was no rating.
+- **Change.** `RUN/kagami/` with its own `.gitignore` (`*`), as Niten does: per check `report.json`, `report.md`, `criteria.json` (before turn 2) and `progress.jsonl`; `feedback.md`. Commands `status` (does the PASS still hold: same Niten result, or `HEAD^{tree}` equals the accepted tree in every repository), `progress` and `feedback`. Astra preferred a state folder outside the project; the run folder with its own ignore file keeps reports next to Niten's patches, and Git never lists them (tested).
+- **Check.** `test_report_is_kept_out_of_git`, `test_status_feedback_and_progress`, `FamilyTest.test_accepted_result`.
+
+## K4. Kagami reads the Codex event stream as Codex sends it today (accepted 0; live check open)
+
+- **Problem.** `plan` is not a Codex item; `todo_list`, warning items and a retried top-level `error` each blocked a paid run; a missing `status` counted as success; `stdout.splitlines()` split a JSON line at U+2028 (both reviewers).
+- **Change.** Quiet items `agent_message`, `reasoning`, `todo_list`, `error`; `command_execution` only in turn 2, completed with exit code 0 and `status: completed`; any other item blocks and is named; top-level `error` events become warnings; a model reroute blocks; one `turn.started` at most; lines split on newline characters only; events streamed to `progress.jsonl`.
+- **Check.** `TestEvents`, `TestCodexProcess`.
+- **Live check (cycle 0).** Two checks with the real Codex at `max` on the invented case of `FamilyTest`: see `research/cycle-0/live-check.md`. The event types matched, and the first check showed that Astra numbered repositories from 0, which the turn-2 prompt and the rules now fix.
+
+## K5. Niten reports its own result (open, Niten)
+
+- **Problem.** Kagami recomputes Niten's version and reads its private `session.json` (`verify.py:94-116`). Niten's `changed_sources` checks only the sources it pinned, so a source added after the start, or a removed implementation link, passed (Astra, reproduced). A user decision accepted in Niten reached no prompt (Fable, reproduced).
+- **Change.** Done in Kagami: the source paths must equal Niten's pins, an implementation link must point where it did, and accepted decisions go to turn 2 only. Open in Niten: `status` (or an `acceptance` command) reports `version`, `binding`, `repos`, `final`, the source inventory with drift, and `accepted`, under its lock; then Kagami drops the private read. Coordinate with Niten N5.
+- **Check.** `FamilyTest.test_unreviewed_source_blocks_before_any_model_call`; `test_blind_then_inspect` for the decisions.
+
+## K6. A blocked check says what to do (accepted 0)
+
+- **Problem.** Reasons were Python command lines, "returned non-zero exit status 2" or "Niten incomplete or sources changed" (Fable, reproduced). Two 1,800-second turns and two Niten calls could outlast Kurama's 3,600-second call (Astra).
+- **Change.** Niten's own stderr, its status and changed sources, Codex's `turn.failed` or `error` message, a missing Codex or Niten named with its variable; one deadline of 3,300 seconds for the whole check.
+- **Check.** `test_niten_preconditions`, `test_failure_reason`, `test_deadline`, `test_cli_reports_a_blocked_check`.
+
+## K7. The same request keeps the same criteria (open, waits for Kurama)
+
+- **Problem.** Every check derives new criteria, so a repair can be judged against other criteria than the ones it failed, and the repair loop need not converge (Fable, inferred from the code).
+- **Change.** Criteria are now kept per check (`criteria.json`). Open: reuse them for a later check of the same request and reviewer text, with one fresh turn. Kurama's double asserts a blind call before each inspection and reserves two units, so reuse waits for Kurama. Measure with K11 first.
+
+## K8. `/kagami`, and Niten names it (skill accepted 0; Niten sentence open)
+
+- **Problem.** A user started Kagami with two absolute paths and read raw JSON. Nothing told the user that the check exists or that it must run before the commit.
+- **Change.** A thin skill that runs the helper and shows the card; Claude never judges. Astra argued for a command only, because a Claude wrapper adds a participant; the skill keeps the verdict in the script and only relays it, which keeps the family's `/name` flow. Open in Niten: the final card names "/kagami before you commit".
+
+## K9. Settings as in the family (accepted 0; `--config` open, Kurama)
+
+- **Change.** `KAGAMI_MODEL`, `KAGAMI_EFFORT`, `KAGAMI_NITEN`, `KAGAMI_CODEX`; `models.json` removed. `--config` keeps Kurama's exact `solo` form and the `max` check. Open: retire `--config` when Kurama passes the variables.
+
+## K10. The family's shell and Kagami's own contract tests (accepted 0)
+
+- README, guide, cover, license, CI with pinned siblings, Makefile, installer, `docs/integration.md`, a family test with real Shogun and Niten, `make test-callers`.
+
+## K11. Invented acceptance cases with a planted defect, scored by a script (open, first cycle)
+
+- **Change.** `improve/cases/<case>/` (request, clarifications, reviewed plan, base repository, two neutral variants), `improve/expect/<case>.json` (verdict, route and the path a failed check must cite), `improve/replay.py` (builds each variant outside the clone with real Shogun and Niten and simulated approvals, runs a given Kagami, scores). Start with two cases: a staging boundary (PASS against PLAN_DEFECT) and a later correction (PASS against IMPLEMENTATION_DEFECT). Every change to what Astra reads waits for it.
+
+## K12. Criteria name the request blocks they cover (open, measure with K11)
+
+- **Problem.** Turn 1 can drop an obligation, and turn 2 then passes every criterion it was given (Astra).
+- **Change.** Number the task and clarification blocks; each criterion names its blocks, and every block is covered or marked superseded. Keep `criteria` a list of strings for Kurama. Risk: false blocks from over-segmentation.
+
+## K13. Kurama never reuses a receipt for another result (open, Kurama backlog)
+
+- **Problem.** After an interruption, Kurama consumed a saved PASS for a result that changed and passed Niten's final review again (Astra, reproduced).
+- **Change.** In Kurama's `verify`, compare the receipt's `version` and `result_sha256` with the live result before using it.
+
+## K14. Reviewer text never becomes a user clarification (open, Kurama backlog and Shogun)
+
+- **Problem.** Kurama writes Kagami observations into Background as JSON that keeps U+2028; Kagami's `splitlines()` turned one into a `## Clarifications` section (Astra, reproduced). A direct clarification holding a `## ` line loses what follows (Shogun).
+- **Change.** Done in Kagami: sections split on newline characters only. Open: Kurama escapes line separators; Shogun quotes direct clarifications as Shinobi does (Shinobi S4), and later exposes user turns as data.
+
+## K15. A commit after Niten's final review keeps the check possible (open, Niten N3)
+
+- **Problem.** Committing the approved change turns Niten's `complete` into `final_review`, so Kagami refuses (Fable, reproduced).
+- **Change.** Niten N3. Until then the skill, the README and the reason say "check before you commit", and `status` confirms a commit that equals the accepted tree.
+
+## K16. Kurama's tests speak today's Kagami contract (open, Kurama backlog)
+
+- **Problem.** Kurama's simulated Codex sends a bare `command_execution` item and a check with no citation, so 10 of its 29 tests fail against cycle 0: no successful inspection, then BLOCKED. Its tests also inherit `KAGAMI_CODEX`, so an exported real CLI would be called from the offline suite (both round-2 reviewers).
+- **Change.** In `tests/provider.py`: the inspection item gets `command`, `aggregated_output` and `status: "completed"`; each check gets `lines: [{repo: 1, path: "values.yaml", start: 1, end: 1, quote: "ready"}]`, `commands: []`, and the answer `other: []`. In `tests/test_pipeline.py`: drop every `KAGAMI_*` variable from the inherited environment. Tried in cycle 0: 29 of 29 pass against both Kagami 3b224d9 and cycle 0. Then add Kurama back to Kagami's `make test-callers` and CI, pinned to that commit.
+- **When.** The owner plans all Kurama changes after the other members, in one pass. Until then Kagami's CI runs Shinobi's suite only, and Kurama's real engine works unchanged.
+
+## K17. The global Codex instructions reach the reviewer (watch)
+
+- `--ignore-user-config` skips `config.toml`, not `~/.codex/AGENTS.md` (Fable). A dedicated `CODEX_HOME` would isolate it but needs the user's login there. The README asks the user to keep that file free of project hints.
+
+## K18. Stale family references (open, Shinobi)
+
+- Shinobi's README and integration notes still name Murakumo, and its CI pins Kagami 3b224d9. Move the pin after this cycle merges.
+
+## K19. Niten's review patches follow Git replacement objects (open, Niten)
+
+- **Problem.** Kagami reads Niten's trees with `GIT_NO_REPLACE_OBJECTS`, Niten writes its review patches without it. A `git replace` set up in the repository before Niten starts can hide a source deletion from Niten's final patch while Kagami, reading the real trees, sees the deletion as reviewed (Astra, round 7). It needs a replacement object the user created in their own repository.
+- **Change.** Niten sets `GIT_NO_REPLACE_OBJECTS=1` for its snapshots and patches, as Kagami does. Astra confirmed that this restores the deletion in the patch.
+
+## K20. Sources the accepted result cannot show (idea, Niten)
+
+- **Problem.** A Shogun source that links to a file inside a repository is pinned by Niten as an implementation file, by path only. If Git ignores that file, a later change to it is invisible to Niten and to Kagami (Astra, round 4). Cycle 0 guarded this in Kagami and dropped the guard in the simplification, because it needs an unusual setup and Shogun itself reports the source change.
+- **Change.** Niten pins the content of an implementation source that its snapshot does not hold, and reports it in `changed_sources`.
