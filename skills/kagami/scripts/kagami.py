@@ -46,6 +46,10 @@ NEXT = {
     "PASS": "Commit and deliver this result. `status` later confirms that the commit is the accepted result.",
 }
 QUIET = {"agent_message", "reasoning", "todo_list", "error"}  # Codex items with no tool behind them
+# Since Codex 0.178 a call of a tool that has no item type of its own arrives as tool_call with the tool's name.
+# Quiet in turn 2: the wrapper that a Code Mode model puts around each command (the command still arrives as
+# command_execution), a note to the user, a wait and a look at an image file.
+CALLS = {"exec", "send_message_to_user_async", "sleep", "view_image"}
 
 
 def obj(**fields):
@@ -164,10 +168,11 @@ def validate_events(events, thread):
             if event["type"] == "item.completed":
                 warnings.append(message(item))
             continue
-        if kind in QUIET:
+        if kind in QUIET or (thread and kind == "tool_call" and flat(item.get("tool")) in CALLS):
             continue
         if not thread or kind != "command_execution":
-            raise ValueError(f"Codex used a {kind} item in turn {2 if thread else 1}. "
+            tool = f" ({flat(item['tool'])[:60]})" if item.get("tool") else ""
+            raise ValueError(f"Codex used a {kind} item{tool} in turn {2 if thread else 1}. "
                              "Only read-only commands are allowed, and only in turn 2.")
         if (event["type"] == "item.completed" and type(item.get("exit_code")) is int
                 and item["exit_code"] == 0 and item.get("status") == "completed"):

@@ -28,6 +28,7 @@ Two independent reviews, Fable 5.2 and Astra 6.3 at `xhigh` (2026-12-17), produc
 - **Problem.** `plan` is not a Codex item; `todo_list`, warning items and a retried top-level `error` each blocked a paid run; a missing `status` counted as success; `stdout.splitlines()` split a JSON line at U+2028 (both reviewers).
 - **Change.** Quiet items `agent_message`, `reasoning`, `todo_list`, `error`; `command_execution` only in turn 2, completed with exit code 0 and `status: completed`; any other item blocks and is named; top-level `error` events become warnings; a model reroute blocks; one `turn.started` at most; lines split on newline characters only; events streamed to `progress.jsonl`.
 - **Check.** `TestEvents`, `TestCodexProcess`.
+- **Codex 0.178 (follow-up, 2026-12-19).** A call of a tool that has no item type of its own now arrives as `tool_call` with the tool's name. A wait (`sleep`) and a look at an image (`view_image`) arrive in every thread, also in the resumed thread of turn 2. A function call, such as a note to the user (`send_message_to_user_async`), and the tool `exec`, through which a model in Code Mode runs every command, arrive in a new thread only: the start of a thread asks for these events and a resume does not (`exec/src/lib.rs` at 0.178.0-alpha.5, 0.178.0, 0.179.0, 0.180.0-alpha.8 and main). In turn 2 these four are quiet. Every other tool that Codex reports, and every reported tool in turn 1, blocks with its name in the reason. Open for the owner: a note or a wait in turn 1 blocks, because turn 1 allows no tool; `view_image` is not a command, and the list lets it pass in turn 2 because it only reads. Add a tool only after a block names it.
 - **Live check (cycle 0).** Two checks with the real Codex at `max` on the invented case of `FamilyTest`: see `research/cycle-0/live-check.md`. The event types matched, and the first check showed that Astra numbered repositories from 0, which the turn-2 prompt and the rules now fix.
 
 ## K5. Niten reports its own result (open, Niten)
@@ -92,6 +93,7 @@ Two independent reviews, Fable 5.2 and Astra 6.3 at `xhigh` (2026-12-17), produc
 ## K17. The global Codex instructions reach the reviewer (watch)
 
 - `--ignore-user-config` skips `config.toml`, not `~/.codex/AGENTS.md` (Fable). A dedicated `CODEX_HOME` would isolate it but needs the user's login there. The README asks the user to keep that file free of project hints.
+- Tools of the user's Codex account reach the reviewer too (one live listing with Kagami's flags, 2026-12-19, Codex 0.178.0-alpha.5): the six `collaboration` tools, although the flags turn `multi_agent` and `multi_agent_v2` off, and the tools of each app that an account connects. A call of one blocks the check, as before. With `--disable apps` the listing held no app tool. Not tested: whether a call of an app tool can run in `codex exec`, and what an older CLI does with `--disable apps`.
 
 ## K18. Stale family references (accepted, Kurama follow-up)
 

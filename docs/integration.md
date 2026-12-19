@@ -53,7 +53,7 @@ Shogun's review fingerprint covers `context.md` and `sources/`, and Niten's snap
 | Shogun | Kagami reads `state.json` (`review.id`), `task.md`, `context.md`, `settings.json` and `plan.md`. Turn 1 receives `task.md` and the `## Clarifications` sections of `context.md`, found as Shogun finds sections: lines that start with `## `, split on newline characters only. |
 | Niten | Kagami calls `niten.py status RUN` and requires `status: complete` and no `changed_sources`. It recomputes Niten's version (`binding()` in `niten.py`) and reads `niten/<version>/session.json`: `binding`, `repos`, `final`, `sources` and `accepted`, and the accepted trees in `niten/<version>/objects-<n>`. The files under `sources/` must be the ones Niten pinned at start, each resolving to the same target. Accepted user decisions go to turn 2 only. This read of Niten's private file stays until Niten reports these fields itself (K5 in `improve/IDEAS.md`). |
 | Shinobi | `RESEARCH_GAP` sends the user back to Shinobi. Shinobi's `test_full_pipeline` copies `tests/mock_cli.py` as its `codex` command and runs `verify.py RUN --niten PATH` from the checkout in `SHINOBI_TEST_KAGAMI`. |
-| Kurama | Calls `verify.py RUN --niten PATH`, handles exits 0, 1 and 2, checks the requested profile, routes the verdict and links the Markdown card. Recovery needs both result identifiers from Niten. |
+| Kurama | Calls `verify.py RUN --niten PATH`, handles exits 0, 1 and 2, checks the requested profile, routes the verdict and links the Markdown card. Recovery needs both result identifiers from Niten. Records a rating of the whole run with `feedback RUN` of the helper. |
 | Tengu | Reviews this repository (`skills/tengu/targets.json`). |
 
 ## Tested revisions
