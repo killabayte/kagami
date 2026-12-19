@@ -329,7 +329,7 @@ def clarifications(context):
 def accepted_file(run, result, number, path):
     """A regular file of the working tree that Niten's final review accepted, read from Niten's object store.
 
-    Ignored files, links and the Shogun run are not part of that tree, so they can never support a verdict."""
+    Ignored files, links and the Shogun runs are not part of that tree, so they can never support a verdict."""
     root = Path(result["repos"][number - 1])
     env = dict(os.environ, GIT_LITERAL_PATHSPECS="1", GIT_NO_REPLACE_OBJECTS="1")
     store = run / "niten" / result["version"] / f"objects-{number - 1}"
@@ -589,15 +589,13 @@ def accepted(run):
     return None
 
 
-def git_tree(repo, run):
-    """The last commit's tree without the Shogun run folder, which Niten's snapshot also leaves out."""
+def git_tree(repo):
+    """The last commit's tree without the folders of Shogun runs, which Niten's snapshot also leaves out."""
     root = Path(repo)
     try:
         def git(*args, env=None):
             return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=True,
                                   env=env or dict(os.environ, GIT_NO_REPLACE_OBJECTS="1")).stdout.strip()
-        if not run.is_relative_to(root.resolve()):
-            return git("rev-parse", "HEAD^{tree}")
         objects = (root / git("rev-parse", "--git-path", "objects")).resolve()
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "objects").mkdir()
@@ -605,7 +603,7 @@ def git_tree(repo, run):
                        GIT_OBJECT_DIRECTORY=str(Path(tmp) / "objects"),
                        GIT_ALTERNATE_OBJECT_DIRECTORIES=json.dumps(str(objects), ensure_ascii=False))
             git("read-tree", "HEAD", env=env)
-            git("rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", str(run.relative_to(root.resolve())), env=env)
+            git("rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ":(glob)**/.shogun/plans/**", env=env)
             return git("write-tree", env=env)
     except (OSError, subprocess.CalledProcessError):
         return None
@@ -640,7 +638,7 @@ def status(run, helper):
             or sha(json.dumps(current["decisions"], sort_keys=True))[:16] != report.get("decisions")):
         out["note"] = "Niten approved another result or recorded a new decision after the check. Check again."
         return out
-    if all(git_tree(repo, run) == tree for repo, tree in trees.items()):
+    if all(git_tree(repo) == tree for repo, tree in trees.items()):
         out.update(holds=True, note="The last commit in every repository is the accepted result.")
     elif state.get("status") == "complete":
         out.update(holds=True, note="The working tree is still the accepted result.")
@@ -657,13 +655,14 @@ def progress(run):
     rows = [json.loads(line) for line in (attempt / "progress.jsonl").read_text(encoding="utf-8").splitlines()
             if line.strip()]
     done = (attempt / "report.json").is_file()
-    stamp = (attempt / "progress.jsonl").stat().st_mtime
-    started = attempt.stat().st_mtime
+    quiet = time.time() - (attempt / "progress.jsonl").stat().st_mtime
+    elapsed = (json.loads((attempt / "report.json").read_text(encoding="utf-8")).get("seconds", 0) if done
+               else (rows[-1]["t"] if rows else 0) + quiet)
     return dict(run=str(run), attempt=attempt.name, running=not done,
                 turn=rows[-1]["turn"] if rows else 0,
                 commands=sum(r.get("item") == "command_execution" and r.get("event") == "item.completed"
                              for r in rows),
-                minutes=round((time.time() - started) / 60, 1), quiet_seconds=int(time.time() - stamp))
+                minutes=round(elapsed / 60, 1), quiet_seconds=int(quiet))
 
 
 def feedback(run, raw):

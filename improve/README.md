@@ -26,7 +26,7 @@ With `main` checked out and a clean tree, run `git fetch origin` and `git pull -
 
 Reconcile earlier cycles; their branches start with `improve/cycle-`. Run `gh pr list --state all --limit 1000 --json number,state,headRefName` and `git worktree list`. An open cycle pull request: ask the owner to merge or close it first. One closed without a merge and missing from the ledger: ask why and record it as `discarded`. A worktree without a pull request: continue that cycle or record it as `inconclusive`.
 
-Run `make test-family`, `make test-callers` and `cat skills/kagami/reviewer.md skills/kagami/SKILL.md | wc -w`. A skipped test is a failure.
+Run `make test-family`, `make test-callers` and `cat skills/kagami/reviewer.md skills/kagami/SKILL.md | wc -w`. A skipped test is a failure, except Kurama's `test_memory` in `make test-callers`, whose family has no Omokage.
 
 ### 2. Collect
 
@@ -63,7 +63,7 @@ Implement the plan there with Niten (`--repo ../kagami-cycle-N`). Never name a c
 | What changed | Proof |
 | --- | --- |
 | Helper code | A test that fails on `main` and passes on the candidate, with the real Shogun and Niten helpers and a simulated Codex; and `make test-family`. |
-| Anything in `docs/integration.md` | The above, and `make test-callers`: Shinobi's suite against the candidate. Kurama's suite joins after K16. |
+| Anything in `docs/integration.md` | The above, and `make test-callers`: Shinobi's and Kurama's suites against the candidate. |
 | What Astra reads (`reviewer.md`, schemas, prompts, Codex flags), time or cost | Every case through both versions. Until `replay.py` exists, building it is the cycle. |
 | `SKILL.md` | The suite. A fresh `/kagami` runs the installed skill, the baseline, and proves nothing: write `unproven` and set a field check. |
 | `cases/`, `expect/`, `replay.py` | The owner reads the change. On `main`'s Kagami, a planted variant that passes is a known miss; drop a variant whose two runs differ. Never together with a change to the skill. |

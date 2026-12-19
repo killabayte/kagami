@@ -1,7 +1,7 @@
 ---
 name: kagami
 description: Check a finished Niten change against the user's original request with one independent Codex reviewer. Use for /kagami, "check the result against my request" or "accept this change" after Niten reports complete.
-disallowed-tools: Edit Write NotebookEdit Agent Task WebSearch WebFetch
+disallowed-tools: Edit Write NotebookEdit Agent WebSearch WebFetch
 ---
 
 # Kagami
