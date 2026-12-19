@@ -589,15 +589,13 @@ def accepted(run):
     return None
 
 
-def git_tree(repo, run):
-    """The last commit's tree without the folder of Shogun runs, which Niten's snapshot also leaves out."""
+def git_tree(repo):
+    """The last commit's tree without the folders of Shogun runs, which Niten's snapshot also leaves out."""
     root = Path(repo)
     try:
         def git(*args, env=None):
             return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=True,
                                   env=env or dict(os.environ, GIT_NO_REPLACE_OBJECTS="1")).stdout.strip()
-        home = root.resolve()
-        runs = str(run.parent.relative_to(home)) if run.is_relative_to(home) else ".shogun/plans"
         objects = (root / git("rev-parse", "--git-path", "objects")).resolve()
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "objects").mkdir()
@@ -605,7 +603,7 @@ def git_tree(repo, run):
                        GIT_OBJECT_DIRECTORY=str(Path(tmp) / "objects"),
                        GIT_ALTERNATE_OBJECT_DIRECTORIES=json.dumps(str(objects), ensure_ascii=False))
             git("read-tree", "HEAD", env=env)
-            git("rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", runs, env=env)
+            git("rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ":(glob)**/.shogun/plans/**", env=env)
             return git("write-tree", env=env)
     except (OSError, subprocess.CalledProcessError):
         return None
@@ -640,7 +638,7 @@ def status(run, helper):
             or sha(json.dumps(current["decisions"], sort_keys=True))[:16] != report.get("decisions")):
         out["note"] = "Niten approved another result or recorded a new decision after the check. Check again."
         return out
-    if all(git_tree(repo, run) == tree for repo, tree in trees.items()):
+    if all(git_tree(repo) == tree for repo, tree in trees.items()):
         out.update(holds=True, note="The last commit in every repository is the accepted result.")
     elif state.get("status") == "complete":
         out.update(holds=True, note="The working tree is still the accepted result.")
