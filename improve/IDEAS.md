@@ -15,13 +15,13 @@ Two independent reviews, Fable 5.2 and Astra 6.3 at `xhigh` (2026-12-17), produc
 
 - **Problem.** Turn 2 had to return exactly one row per criterion. An extra row for a regression outside the criteria blocked the run after both paid turns (Fable, reproduced).
 - **Change.** `other`: non-PASS findings outside the criteria, counted for the verdict.
-- **Check.** `test_findings_outside_the_criteria`, `FamilyTest.test_defect_outside_the_criteria`.
+- **Check.** `test_precedence`, `test_reason_names_the_decisive_finding`.
 
 ## K3. Every check leaves a report, and a PASS can be checked later (accepted 0)
 
 - **Problem.** Kagami printed JSON and stored nothing (`verify.py:183-185`). A rerun could not find a current PASS, nothing showed whether a commit is the accepted result, and there was no rating.
 - **Change.** `RUN/kagami/` with its own `.gitignore` (`*`), as Niten does: per check `report.json`, `report.md`, `criteria.json` (before turn 2) and `progress.jsonl`; `feedback.md`. Commands `status` (does the PASS still hold: same Niten result, or `HEAD^{tree}` equals the accepted tree in every repository), `progress` and `feedback`. Astra preferred a state folder outside the project; the run folder with its own ignore file keeps reports next to Niten's patches, and Git never lists them (tested).
-- **Check.** `test_report_is_kept_out_of_git`, `test_status_feedback_and_progress`, `FamilyTest.test_accepted_result`.
+- **Check.** `test_report_stays_out_of_git`, `test_status`, `FamilyTest.test_accepted_result_and_commit`.
 
 ## K4. Kagami reads the Codex event stream as Codex sends it today (accepted 0; live check open)
 
@@ -40,7 +40,7 @@ Two independent reviews, Fable 5.2 and Astra 6.3 at `xhigh` (2026-12-17), produc
 
 - **Problem.** Reasons were Python command lines, "returned non-zero exit status 2" or "Niten incomplete or sources changed" (Fable, reproduced). Two 1,800-second turns and two Niten calls could outlast Kurama's 3,600-second call (Astra).
 - **Change.** Niten's own stderr, its status and changed sources, Codex's `turn.failed` or `error` message, a missing Codex or Niten named with its variable; one deadline of 3,300 seconds for the whole check.
-- **Check.** `test_niten_preconditions`, `test_failure_reason`, `test_deadline`, `test_cli_reports_a_blocked_check`.
+- **Check.** `test_unreviewed_source_blocks_before_any_model_call`, `test_change_during_the_check_blocks`, `test_failure_reason`, `test_deadline_stops_what_a_launcher_started`.
 
 ## K7. The same request keeps the same criteria (open, measure first)
 
@@ -52,7 +52,7 @@ Two independent reviews, Fable 5.2 and Astra 6.3 at `xhigh` (2026-12-17), produc
 - **Problem.** A user started Kagami with two absolute paths and read raw JSON. Nothing told the user that the check exists or that it must run before the commit.
 - **Change.** A thin skill that runs the helper and shows the card; Claude never judges. Astra argued for a command only, because a Claude wrapper adds a participant; the skill keeps the verdict in the script and only relays it, which keeps the family's `/name` flow. Open in Niten: the final card names "/kagami before you commit".
 
-## K9. Settings as in the family (accepted 0, follow-up candidate)
+## K9. Settings as in the family (accepted 0; Kurama follow-up)
 
 - **Change.** `KAGAMI_MODEL`, `KAGAMI_EFFORT`, `KAGAMI_NITEN`, `KAGAMI_CODEX`; `models.json` removed. Kurama now passes the variables. Remove `--config`.
 
@@ -69,12 +69,12 @@ Two independent reviews, Fable 5.2 and Astra 6.3 at `xhigh` (2026-12-17), produc
 - **Problem.** Turn 1 can drop an obligation, and turn 2 then passes every criterion it was given (Astra).
 - **Change.** Number the task and clarification blocks; each criterion names its blocks, and every block is covered or marked superseded. Keep `criteria` a list of strings for Kurama. Risk: false blocks from over-segmentation.
 
-## K13. Kurama never reuses a receipt for another result (Kurama candidate)
+## K13. Kurama never reuses a receipt for another result (accepted, Kurama follow-up)
 
 - **Problem.** After an interruption, Kurama consumed a saved PASS for a result that changed and passed Niten's final review again (Astra, reproduced).
 - **Change.** In Kurama's `verify`, compare the receipt's `version` and `result_sha256` with the live result before using it.
 
-## K14. Reviewer text never becomes a user clarification (Kurama candidate, Shogun open)
+## K14. Reviewer text never becomes a user clarification (Kurama side accepted, Kurama follow-up; Shogun open)
 
 - **Problem.** Kurama writes Kagami observations into Background as JSON that keeps U+2028; Kagami's `splitlines()` turned one into a `## Clarifications` section (Astra, reproduced). A direct clarification holding a `## ` line loses what follows (Shogun).
 - **Change.** Done in Kagami: sections split on newline characters only. Kurama escapes line separators. Still open until Shogun quotes direct clarifications as Shinobi does (Shinobi S4), and later exposes user turns as data.
@@ -84,7 +84,7 @@ Two independent reviews, Fable 5.2 and Astra 6.3 at `xhigh` (2026-12-17), produc
 - **Problem.** Committing the approved change turns Niten's `complete` into `final_review`, so Kagami refuses (Fable, reproduced).
 - **Change.** Niten N3. Until then the skill, the README and the reason say "check before you commit", and `status` confirms a commit that equals the accepted tree.
 
-## K16. Kurama's tests speak today's Kagami contract (Kurama candidate)
+## K16. Kurama's tests speak today's Kagami contract (accepted, Kurama follow-up)
 
 - **Problem.** Kurama's simulated Codex sends a bare `command_execution` item and a check with no citation, so 10 of its 29 tests fail against cycle 0: no successful inspection, then BLOCKED. Its tests also inherit `KAGAMI_CODEX`, so an exported real CLI would be called from the offline suite (both round-2 reviewers).
 - **Change.** The simulated inspection now has a completed command and a confirmed citation. Tests use an isolated environment. CI and `make test-callers` run both callers.
@@ -93,7 +93,7 @@ Two independent reviews, Fable 5.2 and Astra 6.3 at `xhigh` (2026-12-17), produc
 
 - `--ignore-user-config` skips `config.toml`, not `~/.codex/AGENTS.md` (Fable). A dedicated `CODEX_HOME` would isolate it but needs the user's login there. The README asks the user to keep that file free of project hints.
 
-## K18. Stale family references (Shinobi candidate)
+## K18. Stale family references (accepted, Kurama follow-up)
 
 - Shinobi’s follow-up names Kurama and tests Kagami a686267. Its old S10 note about a shared models file is obsolete.
 
