@@ -255,6 +255,7 @@ import json, sys
 from pathlib import Path
 here = Path(__file__).parent
 args = sys.argv
+assert "apps" in args[:args.index("exec")] and "agents.enabled=false" in args  # no account app, no agent tool
 prompt = sys.stdin.read()
 turn = 2 if "resume" in args else 1
 (here / f"prompt-{turn}.txt").write_text(prompt)
