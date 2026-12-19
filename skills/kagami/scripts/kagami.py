@@ -329,7 +329,7 @@ def clarifications(context):
 def accepted_file(run, result, number, path):
     """A regular file of the working tree that Niten's final review accepted, read from Niten's object store.
 
-    Ignored files, links and the Shogun run are not part of that tree, so they can never support a verdict."""
+    Ignored files, links and the Shogun runs are not part of that tree, so they can never support a verdict."""
     root = Path(result["repos"][number - 1])
     env = dict(os.environ, GIT_LITERAL_PATHSPECS="1", GIT_NO_REPLACE_OBJECTS="1")
     store = run / "niten" / result["version"] / f"objects-{number - 1}"
@@ -590,7 +590,7 @@ def accepted(run):
 
 
 def git_tree(repo, run):
-    """The last commit's tree without the Shogun run folder, which Niten's snapshot also leaves out."""
+    """The last commit's tree without the folder of Shogun runs, which Niten's snapshot also leaves out."""
     root = Path(repo)
     try:
         def git(*args, env=None):
@@ -605,7 +605,8 @@ def git_tree(repo, run):
                        GIT_OBJECT_DIRECTORY=str(Path(tmp) / "objects"),
                        GIT_ALTERNATE_OBJECT_DIRECTORIES=json.dumps(str(objects), ensure_ascii=False))
             git("read-tree", "HEAD", env=env)
-            git("rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", str(run.relative_to(root.resolve())), env=env)
+            runs = str(run.parent.relative_to(root.resolve()))
+            git("rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", runs, env=env)
             return git("write-tree", env=env)
     except (OSError, subprocess.CalledProcessError):
         return None
@@ -657,13 +658,13 @@ def progress(run):
     rows = [json.loads(line) for line in (attempt / "progress.jsonl").read_text(encoding="utf-8").splitlines()
             if line.strip()]
     done = (attempt / "report.json").is_file()
-    stamp = (attempt / "progress.jsonl").stat().st_mtime
-    started = attempt.stat().st_mtime
+    quiet = time.time() - (attempt / "progress.jsonl").stat().st_mtime
+    elapsed = (rows[-1]["t"] if rows else 0) + (0 if done else quiet)
     return dict(run=str(run), attempt=attempt.name, running=not done,
                 turn=rows[-1]["turn"] if rows else 0,
                 commands=sum(r.get("item") == "command_execution" and r.get("event") == "item.completed"
                              for r in rows),
-                minutes=round((time.time() - started) / 60, 1), quiet_seconds=int(time.time() - stamp))
+                minutes=round(elapsed / 60, 1), quiet_seconds=int(quiet))
 
 
 def feedback(run, raw):

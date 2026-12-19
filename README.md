@@ -50,7 +50,7 @@ flowchart TD
 
 ## Verdicts
 
-For mixed results, the first applicable row wins.
+For mixed results, the first applicable row wins. A PASS that was lowered to `BLOCKED` for an unconfirmed citation decides the verdict only when the reviewer reported no defect.
 
 | Verdict | Next step |
 | --- | --- |
