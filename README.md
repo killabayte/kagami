@@ -110,6 +110,7 @@ The skill sets no Claude model: Claude only runs the command and shows the card.
 | [Niten](https://github.com/killabayte/niten) | Implement: Opus builds each stage, Astra reviews it |
 | **Kagami** | Independent acceptance of the finished change |
 | [Kurama](https://github.com/killabayte/kurama) | Runs the whole chain, with your approval of the plan |
+| [Omokage](https://github.com/killabayte/omokage) | Reviewed project memory with limited context per skill |
 | [Tengu](https://github.com/killabayte/tengu) | Periodic review of all of the above |
 
 [docs/integration.md](docs/integration.md) lists the commands, files and fields the siblings rely on.
