@@ -20,7 +20,7 @@ test-family:
 # Exercise both callers with this checkout as Kagami.
 test-callers:
 	@set -eu; family=$$(mktemp -d); trap 'rm -rf "$$family"' EXIT; \
-	for name in shogun niten shinobi kurama tengu; do ln -s "$(abspath $(FAMILY))/$$name" "$$family/$$name"; done; \
+	for name in shogun niten shinobi kurama; do ln -s "$(abspath $(FAMILY))/$$name" "$$family/$$name"; done; \
 	ln -s "$(CURDIR)" "$$family/kagami"; \
 	test "$$(cd "$$family/kagami" && pwd -P)" = "$$(pwd -P)"; \
 	unset KAGAMI_CODEX KAGAMI_MODEL KAGAMI_EFFORT KAGAMI_NITEN; \

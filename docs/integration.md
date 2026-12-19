@@ -58,12 +58,4 @@ Shogun's review fingerprint covers `context.md` and `sources/`, and Niten's snap
 
 ## Tested revisions
 
-| Sibling | Commit | Where |
-| --- | --- | --- |
-| Shogun | e6a372e | CI and `make test-family` |
-| Niten | b346afa | CI and `make test-family` |
-| Shinobi | 355d937 | CI and `make test-callers` run its suite with this checkout as Kagami |
-| Kurama | cac8011 | Caller suite on the alignment branch. Move this pin after merge. |
-| Tengu | 22a5ae9 | Native skill for Kurama’s handoff test |
-
-To move a pin, run `make test-family` and `make test-callers` against the new sibling commit, then update `.github/workflows/ci.yml` and this table in the same pull request.
+[CI](../.github/workflows/ci.yml) is the pin list. To move a pin, run `make test-family` and `make test-callers` against the new sibling commit, then update the workflow in the same pull request.

@@ -55,12 +55,6 @@ jobs:
           ref: de321b6a4caf0d0af7d30938db34fb87fc5745ad
           path: kurama
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: killabayte/tengu
-          ref: 1e234bddeea4e1890eeae9b5600198d0709be572
-          path: tengu
-          persist-credentials: false
       - name: Run this suite with real Shogun and Niten; a skipped family test fails
         working-directory: kagami
         run: |

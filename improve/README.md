@@ -63,7 +63,7 @@ Implement the plan there with Niten (`--repo ../kagami-cycle-N`). Never name a c
 | What changed | Proof |
 | --- | --- |
 | Helper code | A test that fails on `main` and passes on the candidate, with the real Shogun and Niten helpers and a simulated Codex; and `make test-family`. |
-| Anything in `docs/integration.md` | The above, and `make test-callers`: Shinobi's suite against the candidate. Kurama's suite joins after K16. |
+| Anything in `docs/integration.md` | The above, and `make test-callers`: Shinobi's and Kurama's suites against the candidate. |
 | What Astra reads (`reviewer.md`, schemas, prompts, Codex flags), time or cost | Every case through both versions. Until `replay.py` exists, building it is the cycle. |
 | `SKILL.md` | The suite. A fresh `/kagami` runs the installed skill, the baseline, and proves nothing: write `unproven` and set a field check. |
 | `cases/`, `expect/`, `replay.py` | The owner reads the change. On `main`'s Kagami, a planted variant that passes is a known miss; drop a variant whose two runs differ. Never together with a change to the skill. |
