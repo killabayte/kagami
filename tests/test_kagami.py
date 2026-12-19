@@ -63,6 +63,17 @@ class TestEvents(unittest.TestCase):
             k.validate_events([START, command(), {"type": "item.completed", "item": {"type": "file_change"}}, END],
                               THREAD)
 
+    def test_code_mode_wraps_a_command_in_a_tool_call(self):
+        def call(tool, kind="item.completed"):
+            return {"type": kind, "item": {"type": "tool_call", "tool": tool}}
+        quiet = [call("exec", "item.started"), command(), call("exec"), call("send_message_to_user_async"),
+                 call("sleep"), call("view_image")]
+        self.assertEqual(len(k.validate_events([START, *quiet, END], THREAD)[2]), 1)
+        for tool, thread in (("image_generation", THREAD), ("view_image", None)):
+            reason = rf"tool_call item \({tool}\) in turn {2 if thread else 1}"
+            with self.subTest(tool=tool), self.assertRaisesRegex(ValueError, reason):
+                k.validate_events([START, call(tool), END], thread)
+
 
 class TestEvidence(unittest.TestCase):
     def setUp(self):
@@ -249,6 +260,8 @@ turn = 2 if "resume" in args else 1
 (here / f"prompt-{turn}.txt").write_text(prompt)
 print(json.dumps({"type": "thread.started", "thread_id": "00000000-0000-0000-0000-000000000001"}))
 if turn == 2:
+    for kind in ("item.started", "item.completed"):  # Codex reports a wait like this, also in a resumed thread.
+        print(json.dumps({"type": kind, "item": {"type": "tool_call", "tool": "sleep"}}))
     print(json.dumps({"type": "item.completed", "item": {"type": "command_execution", "command": "cat values.yaml",
                       "aggregated_output": "readinessProbe: true", "exit_code": 0, "status": "completed"}}))
     result = json.loads((here / "answer.json").read_text())
