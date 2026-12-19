@@ -8,7 +8,7 @@ Kagami checks a finished [Niten](https://github.com/killabayte/niten) change aga
 
 ## Quick start
 
-You need Python 3.9 or later, Git, Claude Code and an authenticated Codex CLI on macOS or Linux, and the [Niten skill](https://github.com/killabayte/niten#quick-start) with its Shogun run.
+You need Python 3.9 or later, Git, Claude Code and an authenticated Codex CLI 0.145 or later on macOS or Linux, and the [Niten skill](https://github.com/killabayte/niten#quick-start) with its Shogun run.
 
 ```sh
 git clone https://github.com/killabayte/kagami.git
@@ -92,7 +92,7 @@ Kagami writes into the Shogun run, in `RUN/kagami/`, next to Niten's folder. Its
 | Niten helper | `~/.claude/skills/niten/scripts/niten.py` | `KAGAMI_NITEN`, or `--niten PATH`. Use the helper that built the change. |
 | Codex CLI | `codex` on `PATH` | `KAGAMI_CODEX` |
 
-The skill sets no Claude model: Claude only runs the command and shows the card. The Codex call uses a read-only sandbox, ignores your Codex `config.toml`, turns web search and delegation off, and runs in an empty temporary folder. Kagami checks the event stream after each turn: a tool in the first turn, a file change, a web search or a model reroute blocks the check.
+The skill sets no Claude model: Claude only runs the command and shows the card. The Codex call uses a read-only sandbox, ignores your Codex `config.toml`, turns web search, delegation and the apps of your Codex account off, and runs in an empty temporary folder. Kagami checks the event stream after each turn: a tool in the first turn, a file change, a web search or a model reroute blocks the check.
 
 ## Data and safety
 

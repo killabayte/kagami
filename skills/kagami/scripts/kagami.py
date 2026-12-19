@@ -195,11 +195,14 @@ def turn(folder, model, effort, prompt, deadline, progress, thread=None):
     spec, out = folder / "schema.json", folder / "answer.json"
     spec.write_text(json.dumps(SECOND if thread else FIRST), encoding="utf-8")
     out.unlink(missing_ok=True)
+    # No app of the user's Codex account: a call that only reads would run with no approval, outside the sandbox.
+    # No agent tool: `agents.enabled`, because a model can bring those tools although both feature flags are off.
     cmd = [os.environ.get("KAGAMI_CODEX") or "codex", "--disable", "multi_agent", "--disable", "multi_agent_v2",
-           "exec", "--sandbox", "read-only", "--ignore-user-config"]
+           "--disable", "apps", "exec", "--sandbox", "read-only", "--ignore-user-config"]
     if thread:
         cmd.append("resume")
     cmd += ["--skip-git-repo-check", "--json", "--model", model, "-c", 'web_search="disabled"',
+            "-c", "agents.enabled=false",
             "-c", f'model_reasoning_effort="{effort}"', "--output-schema", str(spec), "-o", str(out)]
     if thread:
         cmd.append(thread)
