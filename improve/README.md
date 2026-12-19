@@ -26,7 +26,7 @@ With `main` checked out and a clean tree, run `git fetch origin` and `git pull -
 
 Reconcile earlier cycles; their branches start with `improve/cycle-`. Run `gh pr list --state all --limit 1000 --json number,state,headRefName` and `git worktree list`. An open cycle pull request: ask the owner to merge or close it first. One closed without a merge and missing from the ledger: ask why and record it as `discarded`. A worktree without a pull request: continue that cycle or record it as `inconclusive`.
 
-Run `make test-family`, `make test-callers` and `cat skills/kagami/reviewer.md skills/kagami/SKILL.md | wc -w`. A skipped test is a failure.
+Run `make test-family`, `make test-callers` and `cat skills/kagami/reviewer.md skills/kagami/SKILL.md | wc -w`. A skipped test is a failure, except Kurama's `test_memory` in `make test-callers`, whose family has no Omokage.
 
 ### 2. Collect
 

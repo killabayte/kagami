@@ -596,8 +596,8 @@ def git_tree(repo, run):
         def git(*args, env=None):
             return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=True,
                                   env=env or dict(os.environ, GIT_NO_REPLACE_OBJECTS="1")).stdout.strip()
-        if not run.is_relative_to(root.resolve()):
-            return git("rev-parse", "HEAD^{tree}")
+        home = root.resolve()
+        runs = str(run.parent.relative_to(home)) if run.is_relative_to(home) else ".shogun/plans"
         objects = (root / git("rev-parse", "--git-path", "objects")).resolve()
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "objects").mkdir()
@@ -605,7 +605,6 @@ def git_tree(repo, run):
                        GIT_OBJECT_DIRECTORY=str(Path(tmp) / "objects"),
                        GIT_ALTERNATE_OBJECT_DIRECTORIES=json.dumps(str(objects), ensure_ascii=False))
             git("read-tree", "HEAD", env=env)
-            runs = str(run.parent.relative_to(root.resolve()))
             git("rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", runs, env=env)
             return git("write-tree", env=env)
     except (OSError, subprocess.CalledProcessError):
@@ -659,7 +658,8 @@ def progress(run):
             if line.strip()]
     done = (attempt / "report.json").is_file()
     quiet = time.time() - (attempt / "progress.jsonl").stat().st_mtime
-    elapsed = (rows[-1]["t"] if rows else 0) + (0 if done else quiet)
+    elapsed = (json.loads((attempt / "report.json").read_text(encoding="utf-8")).get("seconds", 0) if done
+               else (rows[-1]["t"] if rows else 0) + quiet)
     return dict(run=str(run), attempt=attempt.name, running=not done,
                 turn=rows[-1]["turn"] if rows else 0,
                 commands=sum(r.get("item") == "command_execution" and r.get("event") == "item.completed"

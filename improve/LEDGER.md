@@ -34,6 +34,6 @@ K9 and K16 on a686267. Drop the profile file after Kurama switched to the enviro
 
 Earlier entry: the Kurama follow-up (K9, K16; Kurama's side of K13 and K14) merged as #1. Merged since: the caller pins (#2) and the Omokage row of the family table (#3).
 Cause: the pre-release review by Fable 5.2 and Astra 6.3.
-Change: `status` compares the last commit without the whole folder of Shogun runs, as Niten's snapshot now does (Niten N6); `progress` takes the elapsed time from the recorded events, because the attempt folder's modification time moved when the criteria were saved; the README states the unconfirmed-PASS exception; the skill no longer denies `Task`, an alias of `Agent`; the pin table gives way to `ci.yml`; CI and `make test-callers` no longer need Tengu. Words the models read: one fewer.
+Change: `status` compares the last commit without the folder of Shogun runs in every repository, as Niten's snapshot now does (Niten N6); `progress` takes the minutes from the saved report, or from the recorded events while the check runs, because the attempt folder's modification time moved when the criteria were saved; the README states the unconfirmed-PASS exception; the skill no longer denies `Task`, an alias of `Agent`; the pin table gives way to `ci.yml`; CI and `make test-callers` no longer need Tengu. Words the models read: one fewer.
 Proof: `make test-family` (19 tests), `make test-callers`. The `progress` figure has no test: it is display only.
 Field check to do: none.

@@ -9,7 +9,7 @@ What the sibling projects rely on. Change any of it only together with the sibli
 | Command | Input | Output |
 | --- | --- | --- |
 | `verify RUN [--niten PATH]` | none | One JSON object (below). Exit code `0` for PASS, `1` for any other verdict from the reviewer, `2` when the check could not complete. |
-| `status RUN [--niten PATH]` | none | `report`, `attempt`, `verdict`, `route`, `finished`, `holds`, `note`, sometimes `detail`. A PASS holds only while the reviewed Shogun inputs still give the report's `version`, Niten reports no changed source, Niten's newest approved trees still equal `trees` and its user decisions still give `decisions`. Then either every repository's `HEAD^{tree}`, without the Shogun run folder, equals `trees`, or Niten is `complete`. The newest PASS counts unless a later check reached another verdict; a later check blocked before any verdict is shown as `latest`. |
+| `status RUN [--niten PATH]` | none | `report`, `attempt`, `verdict`, `route`, `finished`, `holds`, `note`, sometimes `detail`. A PASS holds only while the reviewed Shogun inputs still give the report's `version`, Niten reports no changed source, Niten's newest approved trees still equal `trees` and its user decisions still give `decisions`. Then either every repository's `HEAD^{tree}`, without the folder of Shogun runs (`.shogun/plans`), equals `trees`, or Niten is `complete`. The newest PASS counts unless a later check reached another verdict; a later check blocked before any verdict is shown as `latest`. |
 | `progress RUN` | none | `attempt`, `running`, `turn`, `commands`, `minutes`, `quiet_seconds` |
 | `feedback RUN` | stdin: `{"rating": 1-5, "change": "..."}` | `feedback`, `rating`, `attempt` |
 
@@ -44,7 +44,7 @@ Kagami writes only inside the Shogun run, in `RUN/kagami/`:
 - One folder per check, `001/`, `002/` and so on: `progress.jsonl` (event types and times, no content), `criteria.json` (written before turn 2), `report.json` (the printed reply) and `report.md` (the card the skill shows).
 - `feedback.md`: one entry per rating.
 
-Shogun's review fingerprint covers `context.md` and `sources/`, and Niten's snapshot leaves the run folder out, so these files change neither status.
+Shogun's review fingerprint covers `context.md` and `sources/`, and Niten's snapshot leaves the folder of Shogun runs out, so these files change neither status.
 
 ## What each sibling uses
 
