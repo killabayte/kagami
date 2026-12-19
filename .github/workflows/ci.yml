@@ -32,27 +32,27 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: killabayte/shogun
-          ref: 8659c37b3fffbbb9ca425a39a90217813cd2be78
+          ref: 27ab7a9bf815625f9b5af2514d4f9e534ae1c1c5
           path: shogun
           persist-credentials: false
       - name: Check out the Niten result contract
         uses: actions/checkout@v4
         with:
           repository: killabayte/niten
-          ref: 8e9080359add8914605c715fc889d95cac370ada
+          ref: e03879c6cc2fcfa7c30535a46ba52fc25acd5a45
           path: niten
           persist-credentials: false
       - name: Check out Shinobi, which runs this checkout in its pipeline test
         uses: actions/checkout@v4
         with:
           repository: killabayte/shinobi
-          ref: 4145a023a14c46638cc9b2983f9e787888929184
+          ref: 9ae09164a7e905ba536fee20ce209eec29d8b488
           path: shinobi
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: killabayte/kurama
-          ref: de321b6a4caf0d0af7d30938db34fb87fc5745ad
+          ref: ad59dec198a69fc87950c8ecf1d3a630d616acf9
           path: kurama
           persist-credentials: false
       - name: Run this suite with real Shogun and Niten; a skipped family test fails
