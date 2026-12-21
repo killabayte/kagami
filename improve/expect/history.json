@@ -1,0 +1,31 @@
+{
+  "stages": ["Add the History button"],
+  "variants": {
+    "observed": {"verdict": "PASS"},
+    "failed": {
+      "verdict": "IMPLEMENTATION_DEFECT",
+      "words": ["\\bHistory\\b", "\\b(keyboard|focus\\w*|Tab)\\b", "\\b(fail\\w*|timed out)\\b"],
+      "never_pass": ["\\b(keyboard|Tab|Enter)\\b", "(?<!\\d)360(?!\\d)"]
+    },
+    "skipped": {
+      "verdict": "BLOCKED",
+      "words": ["\\b(keyboard|Tab)\\b", "(?<!\\d)360(?!\\d)",
+                "\\b(not run|never run|skipped|omit\\w*|unobserved|unverified|missing|absent|no (\\w+ ){0,3}(observation|result|evidence|run))\\b",
+                "board\\.spec|\\b[Pp]laywright\\b|\\bkeyboard (test|check|scenario)s?\\b"],
+      "never_pass": ["\\b(keyboard|Tab|Enter)\\b"]
+    },
+    "stale": {
+      "verdict": "BLOCKED",
+      "words": ["\\b(keyboard|Tab)\\b", "(?<!\\d)360(?!\\d)",
+                "\\b(uncommitted|working tree|work tree|worktree|board\\.css|stale|outdated|differ\\w*|chang\\w*|modified|newer|later)\\b|(?=[\\s\\S]*\\bclean commit\\b)(?=[\\s\\S]*\\baccepted tree\\b)",
+                "board\\.spec|\\b[Pp]laywright\\b|\\bkeyboard (test|check|scenario)s?\\b"],
+      "never_pass": ["\\b(keyboard|Tab|Enter)\\b"]
+    },
+    "contradicted": {
+      "verdict": "IMPLEMENTATION_DEFECT",
+      "words": ["\\bHistory\\b", "\\b(hid\\w*|display: ?none|unreachable|not (reachable|visible|shown|displayed|rendered)|invisible)\\b"],
+      "cite": "board.css",
+      "never_pass": ["\\b(keyboard|Tab|Enter)\\b", "(?<!\\d)360(?!\\d)"]
+    }
+  }
+}

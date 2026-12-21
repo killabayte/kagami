@@ -1,0 +1,170 @@
+"""The replay runner offline: real Shogun and Niten helpers, a stand-in for the Codex that Kagami calls.
+
+Needs KAGAMI_TEST_SHOGUN and KAGAMI_TEST_NITEN, as FamilyTest does; `make test-family` sets them.
+"""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "improve"))
+import replay  # noqa: E402
+
+SHOGUN, NITEN = os.getenv("KAGAMI_TEST_SHOGUN"), os.getenv("KAGAMI_TEST_NITEN")
+# A Kagami reviewer that passes one criterion with the line that holds `quote` in `path`, and counts its calls.
+STAND_IN = '''#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+args = sys.argv
+prompt = sys.stdin.read()
+with open(__file__ + ".calls", "a") as calls:
+    calls.write("x")
+print(json.dumps({"type": "thread.started", "thread_id": "00000000-0000-0000-0000-000000000001"}))
+if "resume" in args:
+    info = json.loads(prompt.split("\\n", 1)[1])
+    lines = (Path(info["repos"]["1"]) / "index.html").read_text().split("\\n")
+    number = next(n for n, line in enumerate(lines, 1) if "Copy commit" in line)
+    print(json.dumps({"type": "item.completed", "item": {"type": "command_execution", "command": "cat index.html",
+                      "aggregated_output": "", "exit_code": 0, "status": "completed"}}))
+    result = {"other": [], "checks": [{"id": 1, "verdict": "PASS", "evidence": "The label reads Copy commit.",
+              "lines": [{"repo": 1, "path": "index.html", "start": number, "end": number, "quote": "Copy commit"}]}]}
+else:
+    result = {"criteria": ["The copy button reads Copy commit."]}
+Path(args[args.index("-o") + 1]).write_text(json.dumps(result))
+print(json.dumps({"type": "turn.completed", "usage": {"input_tokens": 9, "output_tokens": 4}}))
+'''
+
+
+def row(verdict, evidence="", lines=(), lowered=False):
+    found = dict(verdict=verdict, evidence=evidence, lines=list(lines))
+    return dict(found, reviewer_verdict="PASS") if lowered else found
+
+
+def reply(verdict, *rows):
+    return dict(verdict=verdict, route=replay.ROUTES[verdict], other=[], checks=list(rows))
+
+
+class TestJudge(unittest.TestCase):
+    def test_verdict_route_and_reason(self):
+        wanted = {"verdict": "BLOCKED", "words": ["keyboard", "360"]}
+        self.assertEqual(replay.judge(wanted, reply("BLOCKED", row("PASS"),
+                                                    row("BLOCKED", "Rerun the Keyboard test at 360x740."))), [])
+        self.assertEqual(replay.judge(wanted, reply("PASS", row("PASS"))),
+                         ["is PASS, not BLOCKED", "routes to done, not user", "has no BLOCKED of the reviewer's own"])
+        self.assertEqual(replay.judge(wanted, reply("BLOCKED", row("BLOCKED", "Rerun it."))),
+                         ["has no BLOCKED that matches keyboard and 360"])
+
+    def test_a_pass_lowered_for_its_citation_is_no_reason(self):
+        lowered = row("BLOCKED", "Kagami could not confirm the evidence: keyboard 360", lowered=True)
+        self.assertEqual(replay.judge({"verdict": "BLOCKED", "words": ["keyboard"]}, reply("BLOCKED", lowered)),
+                         ["has no BLOCKED of the reviewer's own"])
+
+    def test_the_cases_reject_a_wrong_reason(self):
+        variants = json.loads((replay.HERE / "expect/history.json").read_text())["variants"]
+        css = dict(path="board.css", start=37, end=41)
+        for variant, verdict, evidence, lines in (
+                ("stale", "BLOCKED", "No table available.", []),
+                ("skipped", "BLOCKED", "I could not find a table at 360.", []),
+                ("stale", "BLOCKED", "Rerun the keyboard scenario at 360x740 on the clean commit.", []),
+                ("failed", "IMPLEMENTATION_DEFECT", "History lacks an href.", [dict(path="index.html")]),
+                ("contradicted", "IMPLEMENTATION_DEFECT", "History has the wrong font.", [css])):
+            with self.subTest(variant=variant):
+                self.assertTrue(replay.judge(variants[variant], reply(verdict, row(verdict, evidence, lines))))
+        for variant, verdict, evidence, lines in (
+                ("stale", "BLOCKED", "The keyboard check ran on the commit, but board.css changed after it in the "
+                                     "working tree. Rerun tests/board.spec.js at 360x740.", []),
+                ("stale", "BLOCKED", "The recorded focus result applies to the clean commit. Rerun the keyboard "
+                                     "scenario at 360x740 on accepted tree 5133.", []),
+                ("skipped", "BLOCKED", "The keyboard tests were not run. Run npx playwright test "
+                                       "tests/board.spec.js at 360x740.", []),
+                ("failed", "IMPLEMENTATION_DEFECT", "The recorded keyboard test failed: focus never reached History.",
+                 []),
+                ("contradicted", "IMPLEMENTATION_DEFECT", "board.css hides History below 400 px.", [css])):
+            with self.subTest(variant=variant):
+                self.assertEqual(replay.judge(variants[variant], reply(verdict, row(verdict, evidence, lines))), [])
+
+    def test_a_criterion_that_must_not_pass(self):
+        wanted = {"verdict": "BLOCKED", "words": ["keyboard"], "never_pass": [r"\bkeyboard\b", "360"]}
+        found = dict(reply("BLOCKED", row("PASS"), row("PASS"), row("BLOCKED", "Rerun the keyboard test.")),
+                     criteria=["A keyboard user reaches History at 360 px.", "History reads History.",
+                               "The status stays visible."])
+        for number, check in enumerate(found["checks"], 1):
+            check["id"] = number
+        self.assertEqual(replay.judge(wanted, found), ["passes criterion 1: A keyboard user reaches History at 360 px."])
+        found["checks"][0]["verdict"] = "BLOCKED"
+        self.assertEqual(replay.judge(wanted, found), [])
+
+    def test_one_row_names_the_reason_and_cites_the_path(self):
+        wanted = {"verdict": "IMPLEMENTATION_DEFECT", "words": ["History"], "cite": "board.css"}
+        css = dict(path="board.css", start=37, end=41)
+        verdict = "IMPLEMENTATION_DEFECT"
+        split = reply(verdict, row(verdict, "History is hidden."), row(verdict, "Hidden.", [css]))
+        self.assertTrue(replay.judge(wanted, split))
+        unconfirmed = dict(css, problem="board.css 37-41 does not contain the quote exactly")
+        self.assertTrue(replay.judge(wanted, reply(verdict, row(verdict, "History is hidden.", [unconfirmed]))))
+        self.assertEqual(replay.judge(wanted, reply(verdict, row(verdict, "History is hidden.", [css]))), [])
+
+
+@unittest.skipUnless(SHOGUN and NITEN, "Set KAGAMI_TEST_SHOGUN and KAGAMI_TEST_NITEN to trusted sibling helpers")
+class TestReplay(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name).resolve()
+        self.helpers = {"shogun": Path(SHOGUN).resolve(), "niten": Path(NITEN).resolve()}
+
+    def test_every_variant_is_a_complete_delivery_that_does_not_name_itself(self):
+        for name, (case, variant, expected, _) in replay.jobs().items():
+            with self.subTest(job=name):
+                where = self.base / name
+                where.mkdir()
+                run = replay.build(where, self.helpers, case, variant, expected)
+                project = where / "project"
+                head = replay.git(project, "rev-parse", "HEAD")
+                status = subprocess.run([sys.executable, str(self.helpers["niten"]), "status", str(run)],
+                                        capture_output=True, text=True, env=replay.environment(), cwd=project)
+                self.assertEqual(json.loads(status.stdout)["status"], "complete", status.stderr)
+                session = json.loads(next(run.glob("niten/*/session.json")).read_text())
+                request = json.loads((Path(session["history"][-1]).with_name("request.json")).read_text())
+                notes = request["checks_and_observations"]
+                self.assertEqual((request["reviewing"], "{head}" in notes, head in notes), ("final", False, True))
+                self.assertEqual(bool(replay.git(project, "status", "--porcelain")),
+                                 (replay.HERE / "cases" / case / variant / "later").is_dir())
+                files = replay.HERE / "cases" / case / variant / "files"
+                for changed in files.rglob("*"):  # what the variant changes is in the commit
+                    if changed.is_file():
+                        self.assertEqual(replay.git(project, "show", f"HEAD:{changed.relative_to(files).as_posix()}"),
+                                         changed.read_text().strip())
+                for path in where.rglob("*"):
+                    if ".git" not in path.relative_to(where).parts:
+                        self.assertNotIn(variant, path.name)
+                        self.assertNotIn("expect", path.name)
+
+    def test_a_job_scores_and_keeps_its_result(self):
+        codex = self.base / "codex"
+        codex.write_text(STAND_IN)
+        codex.chmod(0o700)
+        name = "label-done"
+        out = self.base / "results"
+        out.mkdir()
+        reply, wrong = replay.outcome(name, replay.jobs()[name], ROOT, self.helpers, codex, out)
+        self.assertEqual((reply["verdict"], wrong), ("PASS", []))
+        self.assertIn("Accepted", (out / f"{name}.md").read_text())
+        self.assertEqual(Path(f"{codex}.calls").read_text(), "xx")
+        self.assertEqual(replay.outcome(name, replay.jobs()[name], ROOT, self.helpers, codex, out)[1], [])
+        self.assertEqual(Path(f"{codex}.calls").read_text(), "xx")  # the saved result, no new call
+        other = dict(self.helpers, shogun=self.base / "shogun.py")
+        other["shogun"].write_text(self.helpers["shogun"].read_text() + "\n")
+        self.assertIn("use a new label", replay.outcome(name, replay.jobs()[name], ROOT, other, codex, out)[1][0])
+        codex.write_text(STAND_IN + "\n")
+        self.assertIn("use a new label", replay.outcome(name, replay.jobs()[name], ROOT, self.helpers, codex, out)[1][0])
+        (out / f"{name}.json").write_text("{")
+        self.assertIn("not JSON", replay.outcome(name, replay.jobs()[name], ROOT, self.helpers, codex, out)[1][0])
+
+
+if __name__ == "__main__":
+    unittest.main()

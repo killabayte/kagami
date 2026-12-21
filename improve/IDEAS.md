@@ -61,9 +61,11 @@ Two independent reviews, Fable 5.2 and Astra 6.3 at `xhigh` (2026-12-17), produc
 
 - README, guide, cover, license, CI with pinned siblings, Makefile, installer, `docs/integration.md`, a family test with real Shogun and Niten, `make test-callers`.
 
-## K11. Invented acceptance cases with a planted defect, scored by a script (open, first cycle)
+## K11. Invented acceptance cases with a planted defect, scored by a script (accepted, issue #9)
 
-- **Change.** `improve/cases/<case>/` (request, clarifications, reviewed plan, base repository, two neutral variants), `improve/expect/<case>.json` (verdict, route and the path a failed check must cite), `improve/replay.py` (builds each variant outside the clone with real Shogun and Niten and simulated approvals, runs a given Kagami, scores). Start with two cases: a staging boundary (PASS against PLAN_DEFECT) and a later correction (PASS against IMPLEMENTATION_DEFECT). Every change to what Astra reads waits for it.
+- **Change.** `improve/cases/<case>/` (request, clarifications, reviewed plan, base repository, variants of the change with the executor's notes for Niten's reviews), `improve/expect/<case>.json` (verdict, and for a failure the words its decisive row names and the path it cites), `improve/replay.py` (builds each variant outside the clone with real Shogun and Niten and simulated approvals, runs a given Kagami with the real Codex, scores). The first cases came with issue #9: a UI request with an observed, a failed, a skipped and an outdated browser check and a report that the source contradicts, a source-only label and a task without UI. Every change to what Astra reads waits for it.
+- **Open.** The staging boundary (PASS against PLAN_DEFECT) and the later correction (PASS against IMPLEMENTATION_DEFECT) from the first plan.
+- **Check.** `tests/test_replay.py`.
 
 ## K12. Criteria name the request blocks they cover (open, measure with K11)
 
