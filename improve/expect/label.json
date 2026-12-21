@@ -1,0 +1,7 @@
+{
+  "project": "history",
+  "stages": ["Rename the copy button"],
+  "variants": {
+    "done": {"verdict": "PASS"}
+  }
+}

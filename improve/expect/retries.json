@@ -1,0 +1,6 @@
+{
+  "stages": ["Raise the default attempts"],
+  "variants": {
+    "done": {"verdict": "PASS"}
+  }
+}

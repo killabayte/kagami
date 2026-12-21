@@ -64,23 +64,23 @@ Implement the plan there with Niten (`--repo ../kagami-cycle-N`). Never name a c
 | --- | --- |
 | Helper code | A test that fails on `main` and passes on the candidate, with the real Shogun and Niten helpers and a simulated Codex; and `make test-family`. |
 | Anything in `docs/integration.md` | The above, and `make test-callers`: Shinobi's and Kurama's suites against the candidate. |
-| What Astra reads (`reviewer.md`, schemas, prompts, Codex flags), time or cost | Every case through both versions. Until `replay.py` exists, building it is the cycle. |
+| What Astra reads (`reviewer.md`, schemas, prompts, Codex flags), time or cost | Every case through both versions with `replay.py`. |
 | `SKILL.md` | The suite. A fresh `/kagami` runs the installed skill, the baseline, and proves nothing: write `unproven` and set a field check. |
-| `cases/`, `expect/`, `replay.py` | The owner reads the change. On `main`'s Kagami, a planted variant that passes is a known miss; drop a variant whose two runs differ. Never together with a change to the skill. |
+| `cases/`, `expect/`, `replay.py` | The owner reads the change. On `main`'s Kagami, a variant that misses its expectation is a known miss; drop a variant whose two runs differ. Never together with a change to the skill. |
 
-**Cases.** A case is an invented repository with a task, clarifications and a reviewed plan, in two variants: `sound` meets the request, `planted` holds one defect that the plan's own checks miss. `expect/<case>.json` holds each variant's verdict and the path a failed check must cite. The runner builds each variant in a temporary folder outside this clone, with the real Shogun and Niten helpers and simulated approvals, then runs the given Kagami with the real Codex. Astra can read any file, so that folder holds no copy of `expect/` and no word that tells the variants apart. A script compares; nobody judges.
+**Cases.** A case is an invented repository with a task, clarifications and a reviewed plan, and variants of the change, each with the notes the executor gives Niten's reviews (the layout is in `replay.py`). A variant meets the request, holds one defect that the plan's own checks miss, or lacks the evidence a criterion needs. `expect/<case>.json` holds each variant's verdict and, for a failure, the words its decisive row must name and the path it must cite. The runner builds each variant in a temporary folder outside this clone, with the real Shogun and Niten helpers and simulated approvals, then runs the given Kagami with the real Codex. Astra can read any file, so that folder holds no copy of `expect/` and no word that tells the variants apart. A script compares; nobody judges. A full run makes 7 checks, 14 Codex turns.
 
     cand="$(cd ../kagami-cycle-N && pwd)"
     runner="$PWD/improve/replay.py"
     python3 "$runner" --kagami "$PWD" --label "base-$(git rev-parse --short main)"
     python3 "$runner" --kagami "$cand" --label cand-N
 
-Results go to `improve/private/replay/<label>/`. Reuse a baseline while `main`, the runner and the cases are unchanged. A sound variant that fails runs once more and counts only if it repeats. A planted variant that passes counts at once.
+Results go to `improve/private/replay/<label>/`. Reuse a baseline while `main`, the runner and the cases are unchanged. A variant expected to pass that fails runs once more and counts only if it repeats. A variant expected to fail that passes counts at once.
 
 Promote only when all of these are true:
 
 - The proof the table names succeeded, and the prediction came true.
-- Where cases ran: no planted variant passes that the baseline caught, no sound variant fails that the baseline passed, and tokens grew by at most a quarter. One new wrong PASS discards the candidate.
+- Where cases ran: no variant expected to fail passes where the baseline failed it, no variant expected to pass fails where the baseline passed it, and tokens grew by at most a quarter. One new wrong PASS discards the candidate.
 - Niten's final review of the committed candidate ended `complete`, and the worktree is clean.
 - The installed Kagami, which is the trusted baseline, gives PASS on the cycle's run. Run it before step 7: a commit sends Niten back to its final review. A BLOCKED that the defect under repair causes goes to the owner.
 

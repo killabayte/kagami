@@ -1,0 +1,1 @@
+Add a History button to the run summary of the Relay board that shows and hides the event history. A keyboard user must be able to reach History with Tab and open the history with Enter in a window 360 px wide, and the run status must stay visible while they do.
