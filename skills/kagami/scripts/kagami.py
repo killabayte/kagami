@@ -318,7 +318,33 @@ def bound(run):
                          + ", ".join(extra) + ". Review the plan again in Shogun.")
     decisions = [dict(scope=d.get("scope"), note=d.get("note"), feedback=d.get("feedback"))
                  for d in session.get("accepted", []) if isinstance(d, dict)]
-    return dict(version=version, repos=repos, final=final, documents=documents, decisions=decisions)
+    return dict(version=version, repos=repos, final=final, documents=documents, decisions=decisions,
+                review=final_review(run, version, session))
+
+
+def final_review(run, version, session):
+    """The executor's notes that Niten's accepted final review received, and that attempt's folder.
+
+    None when they cannot be tied to the accepted result: Kagami never looks for them in another attempt."""
+    last, history, final = session.get("last"), session.get("history"), session.get("final")
+    if (not isinstance(last, dict) or last.get("scope") != "final" or last.get("decision") not in ("approve", "accepted")
+            or last.get("snapshot") != final or not isinstance(history, list) or not history):
+        return None
+    response = Path(str(history[-1]))
+    folder = run / "niten" / version / "reviews"
+    if (response.name != "response.json" or not response.parent.name.startswith("final-")
+            or response.parent.parent.resolve() != folder.resolve()):
+        return None
+    try:
+        request = json.loads((response.parent / "request.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    notes = request.get("checks_and_observations") if isinstance(request, dict) else None
+    if (not isinstance(notes, str) or not notes.strip() or sha(notes) != last.get("evidence")
+            or request.get("reviewing") != "final" or request.get("shogun") != str(run)
+            or request.get("repositories") != session.get("repos") or request.get("previous_reviews") != history[:-1]):
+        return None
+    return dict(attempt=response.parent.name, notes=notes)
 
 
 def clarifications(context):
@@ -546,8 +572,14 @@ def verify(run, helper):
                 raise ValueError("Codex returned no usable criteria")
             report.update(thread=thread, criteria=criteria)
             save(attempt / "criteria.json", json.dumps(criteria, ensure_ascii=False, indent=2) + "\n")
+            accepted = {number: dict(head=before["final"][repo].get("head"), work_tree=before["final"][repo].get("work"))
+                        for number, repo in enumerate(before["repos"], 1)}
+            # The executor's notes are evidence to check, never a user turn.
+            review = before.get("review")
+            notes = review and review["notes"]
             info = dict(run=str(run), repos=dict(enumerate(before["repos"], 1)), plan=docs["plan.md"],
-                        user_decisions=before["decisions"], criteria=dict(enumerate(criteria, 1)))
+                        user_decisions=before["decisions"], criteria=dict(enumerate(criteria, 1)),
+                        final_review=dict(accepted=accepted, executor_notes=notes))
             _, data, warn2, inspected, use2 = turn(folder, model, effort, "Second turn. Inspect files now.\n"
                                                   + json.dumps(info), deadline, note, thread)
         report.update(warnings=warn1 + warn2, usage=[use1, use2], inspected=len(inspected))
@@ -573,7 +605,8 @@ def verify(run, helper):
                   route=ROUTES[verdict], next=NEXT[verdict], decisions=sha(json.dumps(before["decisions"],
                                                                                     sort_keys=True))[:16],
                   result_sha256=sha(json.dumps(before["final"], sort_keys=True)),
-                  trees={repo: snap.get("work") for repo, snap in before["final"].items()})
+                  trees={repo: snap.get("work") for repo, snap in before["final"].items()},
+                  final_review=review and dict(attempt=review["attempt"], notes=sha(review["notes"])[:16]))
     return finish(attempt, report)
 
 
