@@ -125,6 +125,58 @@ class TestRouting(unittest.TestCase):
             k.route(["a", "b"], [check()])
 
 
+class TestFinalReview(unittest.TestCase):
+    """Only the notes of the final review that produced Niten's accepted result reach turn 2."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.run = Path(tmp.name).resolve() / ".shogun/plans/r1"
+        reviews = self.run / "niten/v1/reviews"
+        self.notes = "Keyboard test at 360x740 on the working tree: passed."
+        for name in ("1-a", "final-b"):
+            (reviews / name).mkdir(parents=True)
+        self.request = {"shogun": str(self.run), "repositories": ["/app"], "reviewing": "final",
+                        "checks_and_observations": self.notes, "previous_reviews": [str(reviews / "1-a/response.json")]}
+        (reviews / "final-b/request.json").write_text(json.dumps(self.request))
+        snap = {"/app": {"head": "c1", "index": "t1", "work": "t2"}}
+        self.session = {"repos": ["/app"], "final": snap, "history": [str(reviews / "1-a/response.json"),
+                                                                     str(reviews / "final-b/response.json")],
+                        "last": {"scope": "final", "decision": "approve", "snapshot": snap,
+                                 "evidence": k.sha(self.notes)}}
+
+    def bound(self, session=None, request=None):
+        if request is not None:
+            (self.run / "niten/v1/reviews/final-b/request.json").write_text(json.dumps(request))
+        return k.final_review(self.run, "v1", session or self.session)
+
+    def test_the_accepted_final_review(self):
+        self.assertEqual(self.bound(), {"attempt": "final-b", "notes": self.notes})
+        accepted = dict(self.session, last=dict(self.session["last"], decision="accepted"))  # the user accepted
+        self.assertEqual(self.bound(accepted)["notes"], self.notes)
+
+    def test_notes_that_cannot_be_tied_to_the_result(self):
+        last, history = self.session["last"], self.session["history"]
+        other = str(self.run / "niten/v0/reviews/final-b/response.json")
+        for name, session in (("stage review", dict(self.session, last=dict(last, scope="1"))),
+                              ("asked the user", dict(self.session, last=dict(last, decision="ask_user"))),
+                              ("another snapshot", dict(self.session, last=dict(last, snapshot={}))),
+                              ("older Niten", dict(self.session, last={k: v for k, v in last.items()
+                                                                       if k != "evidence"})),
+                              ("other notes", dict(self.session, last=dict(last, evidence=k.sha("other")))),
+                              ("no history", dict(self.session, history=[])),
+                              ("stage folder", dict(self.session, history=[history[1], history[0]])),
+                              ("other version", dict(self.session, history=[history[0], other]))):
+            with self.subTest(name):
+                self.assertIsNone(self.bound(session))
+        for field, value in (("reviewing", "1"), ("repositories", ["/other"]), ("previous_reviews", []),
+                             ("shogun", "/elsewhere"), ("checks_and_observations", " ")):
+            with self.subTest(field):
+                self.assertIsNone(self.bound(request=dict(self.request, **{field: value})))
+        (self.run / "niten/v1/reviews/final-b/request.json").unlink()
+        self.assertIsNone(self.bound())
+
+
 class TestInputs(unittest.TestCase):
     def test_turn_one_sees_only_clarifications(self):
         context = "## Background\nsecret\n## Clarifications (exact, in English)\n> Staging only\n## Open questions\n"
@@ -149,6 +201,7 @@ class TestCheck(unittest.TestCase):
         self.snap = dict(
             version="v1", repos=[str(self.repo)], final={str(self.repo): {"work": self.tree}},
             decisions=[dict(scope="final", note="Keep the old alert name.", feedback="Rename the alert")],
+            review=dict(attempt="final-x", notes="Probe check on the working tree: ready in 4 s."),
             documents={"task.md": "Check rollout", "plan.md": "Private plan",
                        "context.md": "## Clarifications\nStaging\n## Other\nPrivate note"})
         self.replies = [(THREAD, {"criteria": ["a"]}, [], [], {}),
@@ -173,6 +226,13 @@ class TestCheck(unittest.TestCase):
             self.assertNotIn(hidden, first)
         self.assertIn("Private plan", second)
         self.assertIn("Keep the old alert name.", second)
+        self.assertNotIn("ready in 4 s", first)
+        info = json.loads(second.split("\n", 1)[1])
+        self.assertEqual(info["final_review"], {"executor_notes": "Probe check on the working tree: ready in 4 s.",
+                                                "accepted": {"1": {"head": None, "work_tree": self.tree}}})
+        self.assertEqual(info["repos"], {"1": str(self.repo)})  # Shinobi's simulated reviewer reads this
+        self.assertEqual(result["final_review"], {"attempt": "final-x", "notes": k.sha(self.snap["review"]["notes"])[:16]})
+        self.assertNotIn("ready in 4 s", (self.run / "kagami/001/report.json").read_text())
 
     def test_report_stays_out_of_git(self):
         self.run_check()
@@ -184,8 +244,10 @@ class TestCheck(unittest.TestCase):
         self.assertNotIn("kagami", listed)
 
     def test_change_during_the_check_blocks(self):
-        with self.assertRaisesRegex(ValueError, "changed during the check"):
-            self.run_check(dict(self.snap, final={str(self.repo): {"work": "two"}}))
+        for after in (dict(self.snap, final={str(self.repo): {"work": "two"}}),
+                      dict(self.snap, review=dict(self.snap["review"], attempt="final-y"))):  # Niten reviewed again
+            with self.subTest(after=after), self.assertRaisesRegex(ValueError, "changed during the check"):
+                self.run_check(after)
 
     def test_reason_names_the_decisive_finding(self):
         conflict = dict(verdict="REQUIREMENT_CONFLICT", evidence="Staging and production ask for opposite probes.")
@@ -345,6 +407,25 @@ class FamilyTest(unittest.TestCase):
         self.assertTrue(json.loads(self.cmd(*status))["holds"])
         self.commit()
         self.assertTrue(json.loads(self.cmd(*status))["holds"])
+
+    def test_only_the_accepted_final_notes_reach_turn_two(self):
+        self.answer()
+        self.kagami(ok=(0,))
+        self.assertNotIn("Fixture passed", (self.base / "prompt-1.txt").read_text())
+        review = json.loads((self.base / "prompt-2.txt").read_text().split("\n", 1)[1])["final_review"]
+        self.assertEqual(review["executor_notes"], "Fixture passed")
+        # The change is not committed: the accepted working tree is not the last commit's tree.
+        head = self.cmd("git", "-C", self.app, "rev-parse", "HEAD").strip()
+        self.assertEqual(review["accepted"]["1"]["head"], head)
+        self.assertNotEqual(review["accepted"]["1"]["work_tree"],
+                            self.cmd("git", "-C", self.app, "rev-parse", "HEAD^{tree}").strip())
+        # New notes for the same files: Niten reviews again, and only the new notes count.
+        again = json.loads(self.cmd(sys.executable, NITEN, "review", self.run_dir, "--stage", "final",
+                                    data="Probe observed on the working tree"))
+        self.assertEqual(again["status"], "complete")
+        self.kagami(ok=(0,))
+        review = json.loads((self.base / "prompt-2.txt").read_text().split("\n", 1)[1])["final_review"]
+        self.assertEqual(review["executor_notes"], "Probe observed on the working tree")
 
     def test_invented_citation_is_not_a_pass(self):
         self.answer(second_line="readinessProbe: unchanged")

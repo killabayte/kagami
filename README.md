@@ -45,7 +45,8 @@ flowchart TD
 
 1. **Check the handoff.** Niten must report the work complete. The four Shogun files must be the ones Niten built from, and the sources must be the ones it saw at start. A source added later was never reviewed, so it stops the check.
 2. **Criteria.** A fresh Codex thread receives your task and your corrections, nothing else. The first turn allows no tool. Kagami keeps the numbered criteria before the next turn.
-3. **Inspection.** The same thread receives the plan, the repositories and any decision you took during Niten's reviews. It must run at least one read-only command and return one verdict per criterion, with the lines that decide it. A defect that no criterion covers goes into a separate list.
+3. **Inspection.** The same thread receives the plan, the repositories, any decision you took during Niten's reviews, and the notes of the Niten final review that accepted the result. It must run at least one read-only command and return one verdict per criterion, with the lines that decide it. A defect that no criterion covers goes into a separate list.
+   Some requirements only a browser can show, such as a button that a keyboard user reaches in a narrow window. Such a requirement passes only when those notes record that scenario succeeding on the accepted files. A recorded failure of that behaviour is a defect. A check that was skipped, could not start or ran on other files blocks, and the reason names the check to run. Record its result in Niten's final review, then check again.
 4. **Evidence.** Kagami reads each cited line range from the result Niten accepted and looks for the quoted text. A PASS needs at least one cited line range, and every citation must be confirmed, or the PASS becomes BLOCKED. Kagami then repeats the handoff check: a change during the check blocks it.
 
 ## Verdicts
@@ -96,9 +97,9 @@ The skill sets no Claude model: Claude only runs the command and shows the card.
 
 ## Data and safety
 
-- **Hosted model.** Your request, the plan and what Astra reads in the repositories go to the model provider. Codex keeps the thread according to your client settings. Your global `~/.codex/AGENTS.md` still applies to the reviewer, so keep it free of project hints.
-- **Read-only, with limits.** Astra reads the code and runs read-only commands. It does not run your test suite or deploy anything, and Kagami never repairs, commits or pushes. A trusted, isolated workspace without credentials or production access is still the right place for a check.
-- **What the script proves.** Kagami confirms that each cited line and quote exists in the files Niten's final review accepted, read from Niten's own snapshot. Quotes must match exactly, spaces and indentation included. Commands Astra runs are how it inspects, not evidence. Ignored files never count, and nothing is quoted from a citation it cannot confirm. Whether the evidence is relevant and sufficient is Astra's judgment, and the card shows it to you.
+- **Hosted model.** Your request, the plan, the notes of Niten's final review and what Astra reads in the repositories go to the model provider. Codex keeps the thread according to your client settings. Your global `~/.codex/AGENTS.md` still applies to the reviewer, so keep it free of project hints.
+- **Read-only, with limits.** Astra reads the code and runs read-only commands. It does not run your test suite, open a browser or deploy anything, and Kagami never repairs, commits or pushes. A trusted, isolated workspace without credentials or production access is still the right place for a check.
+- **What the script proves.** Kagami confirms that each cited line and quote exists in the files Niten's final review accepted, read from Niten's own snapshot. Quotes must match exactly, spaces and indentation included. Commands Astra runs are how it inspects, not evidence. Ignored files never count, and nothing is quoted from a citation it cannot confirm. Kagami passes on only the notes of the final review that produced the accepted result, never those of an earlier attempt. Whether the evidence is relevant and sufficient, and whether an observation matches the accepted files, is Astra's judgment, and the card shows it to you.
 - **Plain-text records.** Reports quote code. They stay in the ignored run folder: keep it private and delete old runs according to your retention policy. Niten's `status`, which Kagami calls, can update Niten's lock, ignore and snapshot files.
 
 ## The family
