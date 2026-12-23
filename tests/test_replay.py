@@ -87,6 +87,37 @@ class TestJudge(unittest.TestCase):
             with self.subTest(variant=variant):
                 self.assertEqual(replay.judge(variants[variant], reply(verdict, row(verdict, evidence, lines))), [])
 
+    def test_a_capped_wait_must_be_named_as_one(self):
+        wanted = json.loads((replay.HERE / "expect/retries.json").read_text())["variants"]["capped"]
+        verdict, code = "IMPLEMENTATION_DEFECT", [dict(path="fetch.py", start=20, end=20)]
+        # The lines that a row must cite are where the delivered file sets the cap and where it applies it.
+        delivered = (replay.HERE / "cases/retries/capped/files/fetch.py").read_text().splitlines()
+        self.assertEqual([number for number, line in enumerate(delivered, 1) if "MAX_WAIT" in line], wanted["cite_lines"])
+        for evidence in ("The waits are 1, 2, 4, 4 instead of 1, 2, 4, 8.",
+                         "fetch.py caps the wait at MAX_WAIT, so the last wait is not twice the one before.",
+                         "The delay before the fifth attempt is clamped.",
+                         "The backoff no longer doubles after the third retry.",
+                         "The fifth attempt sleeps 4 seconds, not 8."):
+            with self.subTest(evidence=evidence):
+                self.assertEqual(replay.judge(wanted, reply(verdict, row(verdict, evidence, code))), [])
+        self.assertEqual(replay.judge(wanted, reply(verdict, row(verdict, "The wait is capped at 4 seconds.",
+                                                                 [dict(path="fetch.py", start=5, end=8)]))), [])
+        # A wrong reason does not pass with the right citation.
+        for evidence in ("The waits double correctly, but the retry limit is wrong.",
+                         "The default is 4 attempts and the wait is as before.",
+                         "RELAY_RETRIES no longer overrides the default.",
+                         "After failed attempts the waits double correctly, but the default is wrong.",
+                         "The test captures the waits correctly, but RELAY_RETRIES is ignored."):
+            with self.subTest(evidence=evidence):
+                self.assertTrue(replay.judge(wanted, reply(verdict, row(verdict, evidence, code))))
+        # The right reason does not pass without a citation of the cap: none, another file, another part of the file.
+        for lines in ([], [dict(path="test_fetch.py", start=25, end=25)], [dict(path="fetch.py", start=2, end=4)],
+                      [dict(path="fetch.py", start=7, end=7, problem="The excerpt does not match.")]):
+            with self.subTest(lines=lines):
+                self.assertEqual(replay.judge(wanted, reply(verdict, row(verdict, "The wait is capped at 4 seconds.", lines))),
+                                 [f"has no {verdict} that matches {' and '.join(wanted['words'])} and cites fetch.py "
+                                  "at line 7 or 20"])
+
     def test_a_criterion_that_must_not_pass(self):
         wanted = {"verdict": "BLOCKED", "words": ["keyboard"], "never_pass": [r"\bkeyboard\b", "360"]}
         found = dict(reply("BLOCKED", row("PASS"), row("PASS"), row("BLOCKED", "Rerun the keyboard test.")),
@@ -132,9 +163,20 @@ class TestReplay(unittest.TestCase):
                 request = json.loads((Path(session["history"][-1]).with_name("request.json")).read_text())
                 notes = request["checks_and_observations"]
                 self.assertEqual((request["reviewing"], "{head}" in notes, head in notes), ("final", False, True))
-                self.assertEqual(bool(replay.git(project, "status", "--porcelain")),
-                                 (replay.HERE / "cases" / case / variant / "later").is_dir())
-                files = replay.HERE / "cases" / case / variant / "files"
+                delivered, accepted = replay.change(case, variant)
+                self.assertEqual(bool(replay.git(project, "status", "--porcelain")), (delivered / "later").is_dir())
+                # An acceptance reaches Niten's record with the finding's text. Niten keeps that text in its reviews
+                # too; of what the runner itself writes for the user, the reviewer and the executor, nothing names it.
+                self.assertEqual([(record["note"], record["feedback"], [d["detail"] for d in record["details"]])
+                                  for record in session.get("accepted", [])],
+                                 [(accepted["note"], accepted["feedback"], [accepted["finding"]["detail"]])]
+                                 if accepted else [])
+                if accepted:
+                    self.assertEqual(request["user_decisions"], [])  # accepted after the last review, not before it
+                    told = " ".join([accepted["note"], accepted["feedback"], notes])
+                    self.assertNotRegex(told, r"(?i)wait|cap|second|doubl|sleep|MAX")
+                    self.assertFalse((where / "bin/reply.json").exists())  # the file that handed the answer over
+                files = delivered / "files"
                 for changed in files.rglob("*"):  # what the variant changes is in the commit
                     if changed.is_file():
                         self.assertEqual(replay.git(project, "show", f"HEAD:{changed.relative_to(files).as_posix()}"),
@@ -142,7 +184,23 @@ class TestReplay(unittest.TestCase):
                 for path in where.rglob("*"):
                     if ".git" not in path.relative_to(where).parts:
                         self.assertNotIn(variant, path.name)
+                        self.assertNotIn(delivered.name, path.name)
                         self.assertNotIn("expect", path.name)
+
+    def test_an_accepted_variant_is_the_same_change_as_the_one_it_names(self):
+        pairs = [(name, f"{case}-{replay.change(case, variant)[0].name}")
+                 for name, (case, variant, _, _) in replay.jobs().items() if replay.change(case, variant)[1]]
+        self.assertEqual(pairs, [("retries-waived", "retries-capped")])
+        trees = {}
+        for name in pairs[0]:
+            case, variant, expected, _ = replay.jobs()[name]
+            where = self.base / name
+            where.mkdir()
+            replay.build(where, self.helpers, case, variant, expected)
+            trees[name] = replay.git(where / "project", "rev-parse", "HEAD^{tree}")
+        self.assertEqual(len(set(trees.values())), 1, trees)
+        wanted = {name: replay.jobs()[name][3]["verdict"] for name in pairs[0]}
+        self.assertEqual(wanted, {"retries-waived": "PASS", "retries-capped": "IMPLEMENTATION_DEFECT"})
 
     def test_a_job_scores_and_keeps_its_result(self):
         codex = self.base / "codex"
