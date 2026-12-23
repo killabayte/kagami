@@ -8,8 +8,9 @@ change. For each variant the runner builds the project in a temporary folder out
 reviews the Shogun run with the real Shogun helper, delivers the variant through the real Niten helper with
 simulated approvals and the variant's executor notes, then runs the given Kagami with the real Codex at its
 default model and effort. A variant with an acceptance ends otherwise: the simulated reviewer of Niten's final
-review keeps one finding open until Niten asks the user, and the runner accepts it with the real `accept`. A script compares the reply with expect/<case>.json. The temporary folder holds no
-expectation and no name of a variant.
+review keeps one finding open until Niten asks the user, and the runner accepts it with the real `accept`. A
+script compares the reply with expect/<case>.json. The temporary folder holds no copy of expect/ and no folder or
+file that is named after a variant. Niten's own records of the run stay in it, as in a real delivery.
 
 A case folder:
 
@@ -20,7 +21,8 @@ A case folder:
     <variant>/notes.md  what the executor sends to each Niten review; {head} becomes the commit
     <variant>/accept.json  instead of the three above: "variant" names the variant whose change this one delivers,
                         "finding" is what the final review keeps open, "feedback" what it says in the next round,
-                        and "note" the user's decision. Only the finding may say what was accepted.
+                        and "note" the user's decision. Of these three, only the finding may say what was
+                        accepted. Niten keeps the finding in its reviews and in its record of the acceptance.
 
 Each job is one Kagami check, two Codex turns; a full run makes 9. Never run it in CI. Results go to the
 git-ignored improve/private/replay/<label>/. A repeated command runs only the jobs that have no result yet, so an
@@ -148,7 +150,8 @@ def build(where, helpers, case, variant, expected):
     overlay(delivered / "later", project)
 
     def review(stage, reply=None):
-        """One Niten review. `reply` is what the simulated reviewer answers this once; nothing of it stays behind."""
+        """One Niten review. `reply` is what the simulated reviewer answers this once. The file that hands it over is
+        removed afterwards. What Niten recorded of the answer stays in the run."""
         other = where / "bin/reply.json"
         if reply:
             other.write_text(json.dumps(reply), encoding="utf-8")
@@ -191,8 +194,9 @@ def check(where, kagami, helpers, run, codex):
 
 def judge(wanted, reply):
     """What differs from the expectation. A failure must be the reviewer's own, not a PASS lowered for a citation,
-    and one row with that verdict must match every pattern in its evidence and cite the expected path. A criterion
-    whose text matches every `never_pass` pattern must not pass, whatever the verdict of the whole check."""
+    and one row with that verdict must match every pattern in its evidence and cite the expected path, at one of
+    `cite_lines` when the expectation names lines. A criterion whose text matches every `never_pass` pattern must not
+    pass, whatever the verdict of the whole check."""
     verdict = wanted["verdict"]
     wrong = [] if reply["verdict"] == verdict else [f"is {reply['verdict']}, not {verdict}"]
     if reply.get("route") != ROUTES[verdict]:
@@ -208,12 +212,17 @@ def judge(wanted, reply):
             if row.get("verdict") == verdict and "reviewer_verdict" not in row]
     if not rows:
         return wrong + [f"has no {verdict} of the reviewer's own"]
-    words, cite = wanted.get("words", []), wanted.get("cite")
-    if not any(all(re.search(w, row["evidence"], re.I) for w in words)
-               and (not cite or any(c.get("path") == cite and not c.get("problem") for c in row.get("lines", [])))
-               for row in rows):
+    words, cite, lines = wanted.get("words", []), wanted.get("cite"), wanted.get("cite_lines")
+
+    def cited(row):
+        return not cite or any(c.get("path") == cite and not c.get("problem")
+                               and (not lines or any(c.get("start", 0) <= line <= c.get("end", 0) for line in lines))
+                               for c in row.get("lines", []))
+
+    if not any(all(re.search(w, row["evidence"], re.I) for w in words) and cited(row) for row in rows):
         wrong.append(f"has no {verdict} that matches {' and '.join(words) or 'its reason'}"
-                     + (f" and cites {cite}" if cite else ""))
+                     + (f" and cites {cite}" if cite else "")
+                     + (f" at line {' or '.join(map(str, lines))}" if lines else ""))
     return wrong
 
 
