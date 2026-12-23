@@ -182,6 +182,25 @@ class TestInputs(unittest.TestCase):
         context = "## Background\nsecret\n## Clarifications (exact, in English)\n> Staging only\n## Open questions\n"
         self.assertEqual(list(k.clarifications(context)), ["## Clarifications (exact, in English)", "> Staging only"])
 
+    def test_accepted_findings_come_with_their_text(self):
+        digest = lambda *records: k.sha(json.dumps([k.decision(r) for r in records], sort_keys=True))[:16]
+        old = dict(scope="1", note="Accept as is", feedback="F2", findings=["M1"])
+        entry = dict(id="M1", severity="major", detail="Quoted fields are split.", review="/run/reviews/1-1/response.json")
+        new = dict(old, details=[entry])
+        self.assertEqual(k.decision(new), dict(scope="1", note="Accept as is", feedback="F2", findings=[
+            dict(id="M1", severity="major", detail="Quoted fields are split.")]))
+        # A record of an earlier Niten gives the three keys as before, and the digest that an earlier Kagami stored.
+        self.assertEqual(k.decision(old), dict(scope="1", note="Accept as is", feedback="F2"))
+        self.assertEqual(digest(old), "d5f0b6be134fbfa8")
+        # So does a record with no usable entry. One usable entry among others is kept.
+        for details in (None, [], "M1", [None, "M1", {}, dict(entry, id=""), dict(entry, id=7), dict(entry, detail=None)]):
+            self.assertEqual(k.decision(dict(old, details=details)), k.decision(old), details)
+        self.assertEqual(k.decision(dict(old, details=[{}, entry])), k.decision(new))
+        # Other text under the same ID is another decision. Another place of the same run is not.
+        self.assertNotEqual(digest(new), digest(old))
+        self.assertNotEqual(digest(new), digest(dict(old, details=[dict(entry, detail="Empty fields are dropped.")])))
+        self.assertEqual(digest(new), digest(dict(old, details=[dict(entry, review="/moved/response.json")])))
+
     def test_settings(self):
         with patch.dict(os.environ, {}, clear=True):
             self.assertEqual(k.settings(), ("gpt-6.3-astra", "max"))
@@ -200,7 +219,8 @@ class TestCheck(unittest.TestCase):
         self.tree = accepted_tree(self.repo)
         self.snap = dict(
             version="v1", repos=[str(self.repo)], final={str(self.repo): {"work": self.tree}},
-            decisions=[dict(scope="final", note="Keep the old alert name.", feedback="Rename the alert")],
+            decisions=[dict(scope="final", note="Keep the old alert name.", feedback="Rename the alert", findings=[
+                dict(id="M1", severity="major", detail="The alert name differs from the dashboard.")])],
             review=dict(attempt="final-x", notes="Probe check on the working tree: ready in 4 s."),
             documents={"task.md": "Check rollout", "plan.md": "Private plan",
                        "context.md": "## Clarifications\nStaging\n## Other\nPrivate note"})
@@ -222,7 +242,7 @@ class TestCheck(unittest.TestCase):
         self.assertEqual((result["verdict"], result["model"], result["effort"]), ("PASS", "gpt-6.3-astra", "max"))
         first, second = calls[0].args[3], calls[1].args[3]
         self.assertIn("Staging", first)
-        for hidden in ("Private", str(self.repo), "old alert"):
+        for hidden in ("Private", str(self.repo), "old alert", "dashboard"):
             self.assertNotIn(hidden, first)
         self.assertIn("Private plan", second)
         self.assertIn("Keep the old alert name.", second)
@@ -231,6 +251,9 @@ class TestCheck(unittest.TestCase):
         self.assertEqual(info["final_review"], {"executor_notes": "Probe check on the working tree: ready in 4 s.",
                                                 "accepted": {"1": {"head": None, "work_tree": self.tree}}})
         self.assertEqual(info["repos"], {"1": str(self.repo)})  # Shinobi's simulated reviewer reads this
+        # The judge reads which finding the user accepted, and the digest of the report covers that text.
+        self.assertEqual(info["user_decisions"], self.snap["decisions"])
+        self.assertEqual(result["decisions"], k.sha(json.dumps(self.snap["decisions"], sort_keys=True))[:16])
         self.assertEqual(result["final_review"], {"attempt": "final-x", "notes": k.sha(self.snap["review"]["notes"])[:16]})
         self.assertNotIn("ready in 4 s", (self.run / "kagami/001/report.json").read_text())
 
@@ -260,9 +283,11 @@ class TestCheck(unittest.TestCase):
         self.run_check()
         done, reopened = {"status": "complete", "changed_sources": []}, {"status": "final_review", "changed_sources": []}
         moved = dict(self.snap, final={str(self.repo): {"work": "two"}})
+        other = [dict(self.snap["decisions"][0], findings=[dict(id="M1", severity="major", detail="Another text.")])]
         for state, current, tree, holds in ((reopened, self.snap, self.tree, True),  # committed
                                             (done, self.snap, "other", True),  # not committed yet
                                             (done, moved, "other", False),  # Niten approved another result
+                                            (done, dict(self.snap, decisions=other), self.tree, False),  # other text
                                             (done, dict(self.snap, version="v2"), self.tree, False)):  # new request
             with self.subTest(state=state, tree=tree), patch("kagami.niten_status", return_value=state), \
                     patch("kagami.bound", return_value=current), patch("kagami.git_tree", return_value=tree):
@@ -308,6 +333,8 @@ schema = json.loads(Path(args[args.index("--output-schema")+1]).read_text())
 result = {"feedback": "Checked fixture", "findings": [], "resolved": []}
 if "decision" in schema["properties"]:
     result["decision"] = "approve"
+    chosen = Path(__file__).with_name("niten-reply.json")  # a test can choose what Niten's reviewer says
+    result.update(json.loads(chosen.read_text()) if chosen.exists() else {})
 Path(args[args.index("-o")+1]).write_text(json.dumps(result))
 print(json.dumps({"type": "turn.completed", "usage": {"input_tokens": 15, "output_tokens": 8}}))
 '''
@@ -426,6 +453,32 @@ class FamilyTest(unittest.TestCase):
         self.kagami(ok=(0,))
         review = json.loads((self.base / "prompt-2.txt").read_text().split("\n", 1)[1])["final_review"]
         self.assertEqual(review["executor_notes"], "Probe observed on the working tree")
+
+    def test_accepted_findings_reach_the_judge(self):
+        """The handoff of an acceptance: what a real Niten records is what the judge reads and the digest covers."""
+        finding = dict(id="M1", severity="major", scope="in_plan", detail="The probe has no timeout.")
+        def review(notes, **reply):
+            (self.base / "niten-reply.json").write_text(json.dumps(dict(decision="revise", **reply)))
+            return json.loads(self.cmd(sys.executable, NITEN, "review", self.run_dir, "--stage", "final",
+                                       data=notes))["status"]
+        self.assertEqual(review("Probe observed once", findings=[finding]), "revise")
+        self.assertEqual(review("Probe observed twice", feedback="Still no timeout."), "ask_user")
+        self.assertEqual(self.niten("accept", "--stage", "final", "--note", "Ship without a timeout.")["status"],
+                         "complete")
+        self.answer()
+        self.assertEqual(self.kagami(ok=(0,))["verdict"], "PASS")
+        self.assertNotIn("timeout", (self.base / "prompt-1.txt").read_text())
+        decisions = json.loads((self.base / "prompt-2.txt").read_text().split("\n", 1)[1])["user_decisions"]
+        self.assertEqual(decisions, [dict(scope="final", note="Ship without a timeout.", feedback="Still no timeout.",
+                                          findings=[dict(id="M1", severity="major", detail="The probe has no timeout.")])])
+        status = [sys.executable, ROOT / "skills/kagami/scripts/kagami.py", "status", self.run_dir]
+        self.assertTrue(json.loads(self.cmd(*status))["holds"])
+        # Other accepted text under the same ID is another decision: the PASS no longer holds.
+        session = next((self.run_dir / "niten").glob("*/session.json"))
+        record = json.loads(session.read_text())
+        record["accepted"][0]["details"][0]["detail"] = "The probe has no retries."
+        session.write_text(json.dumps(record))
+        self.assertFalse(json.loads(self.cmd(*status))["holds"])
 
     def test_invented_citation_is_not_a_pass(self):
         self.answer(second_line="readinessProbe: unchanged")

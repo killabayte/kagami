@@ -316,10 +316,23 @@ def bound(run):
         extra = sorted(set(present) ^ set(pins)) + moved
         raise ValueError("Shogun sources were added, removed or relinked after Niten started: "
                          + ", ".join(extra) + ". Review the plan again in Shogun.")
-    decisions = [dict(scope=d.get("scope"), note=d.get("note"), feedback=d.get("feedback"))
-                 for d in session.get("accepted", []) if isinstance(d, dict)]
+    decisions = [decision(d) for d in session.get("accepted", []) if isinstance(d, dict)]
     return dict(version=version, repos=repos, final=final, documents=documents, decisions=decisions,
                 review=final_review(run, version, session))
+
+
+def decision(record):
+    """One acceptance of the user in Niten, for the judge and for the digest that guards a PASS.
+
+    The accepted findings come with their text when Niten recorded it. A record without a usable entry gives the
+    three keys of an earlier release, so its digest stays. The path of the review stays out: a moved run is the
+    same decision."""
+    out = dict(scope=record.get("scope"), note=record.get("note"), feedback=record.get("feedback"))
+    details = record.get("details")
+    findings = [dict(id=d["id"], severity=d.get("severity"), detail=d["detail"])
+                for d in (details if isinstance(details, list) else [])
+                if isinstance(d, dict) and isinstance(d.get("id"), str) and d["id"] and isinstance(d.get("detail"), str)]
+    return dict(out, findings=findings) if findings else out
 
 
 def final_review(run, version, session):
