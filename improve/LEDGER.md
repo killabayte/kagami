@@ -11,7 +11,7 @@ Change: <files, one sentence>. Words the models read: <before> -> <after>.
 Prediction: <test, case or figure; direction; what must not get worse; what would disprove it>.
 Proof: <test name; replay labels and results; sibling suites; Niten's final review>.
 Result: <prediction true or false; decision>.
-Turns: <Codex turns, failed ones included>.
+Turns: <Codex turns, failed ones included>; counted before the first turn: <n>; the cap, if the owner allowed more than 30: <n>.
 Field check to do: after <n> checks on the new version, expect <figure> to be <y>.
 ```
 
@@ -78,3 +78,14 @@ Proof: `TestFinalReview`, `test_blind_then_inspect`, `test_change_during_the_che
 Result: prediction true, except the label case, whose miss the change did not cause.
 Turns: 28 Kagami turns at `max` in the final pair and 14 in the earlier candidate run; Astra's reviews are counted in the first pull request's entry.
 Field check to do: after five real checks with a UI requirement, count criteria blocked for want of an observation that the source alone proves (expect 0), and checks lowered for an inexact quote.
+
+## The turn cap and the replay · 2026-12-23 (candidate)
+
+Base 7562bdb, outside a cycle. Issue #14 and K22, from the review of the seven projects on 2026-12-23. No real check read, and no code changed.
+Cause: the cycle's cap of 30 turns and its proof for a change to what Astra reads did not fit together. Seven variants on two versions are 28 turns, and the cycle's own reviews and the installed Kagami's check add at least six. Found by reading; no cycle has met the cap in this way.
+Change: `improve/README.md` only. Step 2 counts the turns both ways before the first one. The owner is asked when a count is above the cap, and only the owner allows more. A call or check that would pass the estimate or the cap waits for the owner; a refusal before the first turn is `no change`, a later one `inconclusive`. Step 4 confirms the count for the chosen change. The form at the top of this ledger gains the count and the cap. Words the models read in `reviewer.md` and `SKILL.md`: unchanged.
+Prediction: the next cycle that changes what Astra reads states its count before its first turn, and either reuses a baseline, or has the owner's allowance in its entry, or ends as `no change`. Disproved by a cycle that reaches the cap during its proof without having asked.
+Proof: none by a run. The wording was agreed with Astra before it was written. `make test`.
+Result: not known until such a cycle runs.
+Turns: 0 inside Kagami; the design answer and the review ran outside it.
+Field check to do: at the next cycle that changes what Astra reads, compare the count of step 2 with the turns that the cycle spent.

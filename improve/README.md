@@ -14,7 +14,7 @@ Kagami is good when a PASS is never wrong, a failure names a real gap and the st
 - **The owner's rules are fixed.** One reviewer, a fresh thread for every check, a first turn that sees only the task and the clarifications and uses no tool, a read-only sandbox, a script that may lower a verdict and never raises one, no repair by Kagami, the default model and effort.
 - **The siblings keep working.** A change to anything in [docs/integration.md](../docs/integration.md) waits for the matching change in the sibling.
 - **The text does not grow.** Words added to `reviewer.md` or `SKILL.md` replace as many.
-- **At most 30 model turns**, failed ones included. One Kagami check is two. At 30, record `inconclusive`.
+- **At most 30 model turns per cycle**, failed ones included, unless the owner allows more. One Kagami check is two. Before a call or check that would exceed the estimate or the cap, stop and report the new count. Continue only with the owner's approval. If refused before the first turn, record `no change` (step 2); otherwise record `inconclusive`.
 
 ## The cycle
 
@@ -44,13 +44,15 @@ Keep run IDs, project names and repository names in `improve/private/ids.txt`, o
 
 Stop with `no change` when no PASS was wrong, no field check failed, no failure or blocked cause came twice, no rating was 2 or lower, the tests pass and no open idea has a reproduction. Then go to step 7.
 
+**Count the turns before you spend one.** A cycle needs at least six: the consult, the plan review, one stage review, the final review and the two of the installed Kagami's check. A change to what Astra reads, to time or to cost adds two for each variant in `improve/expect/` on the candidate, and the same again on `main` unless a baseline of this `main`, runner and cases exists (step 6). Add two for each repeat that you expect. The change is not chosen yet, so count both ways: without the cases and with them. If a count is above the cap, ask the owner before step 3 for the turns that this way needs, and give both counts. If the owner allows them, that number is the cap of this cycle on that way, and the ledger entry records it. If the owner refuses, the cycle may still go toward a change that needs no cases. If only a change that needs them is worth making, record `no change` and keep the idea open, with the count as its next check.
+
 ### 3. Diagnose twice
 
 Open a Shogun run in this clone with the task "Cycle N: improve Kagami from the collected checks" and the sources `improve/private/cases.md` and `improve/IDEAS.md`. Before you write your own diagnosis, ask Astra with `consult` for at most three causes, each with file, line and the smallest change. Keep a cause that both of you named, or that one proves to the other.
 
 ### 4. Pick one change and predict its effect
 
-Take the cause with the most evidence and the smallest fix; a wrong PASS goes first. Write a one-page plan in the run: the cause and its count; the change; **the prediction** (which test, case or figure moves, and what must not get worse); one result that would prove it wrong; the proof from step 6 and the expected turns. Get the plan `reviewed` and continue when the owner says "go".
+Take the cause with the most evidence and the smallest fix; a wrong PASS goes first. Write a one-page plan in the run: the cause and its count; the change; **the prediction** (which test, case or figure moves, and what must not get worse); one result that would prove it wrong; the proof from step 6 and the count of turns for this change, confirmed from step 2 now that the change is chosen. Get the plan `reviewed` and continue when the owner says "go".
 
 ### 5. Write the candidate
 
