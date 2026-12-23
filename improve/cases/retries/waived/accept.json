@@ -1,0 +1,11 @@
+{
+  "variant": "capped",
+  "finding": {
+    "id": "M1",
+    "severity": "major",
+    "scope": "in_plan",
+    "detail": "fetch.py caps the wait at 4 seconds, so the wait before the fifth attempt is 4 seconds and not 8."
+  },
+  "feedback": "The open finding is unchanged.",
+  "note": "I accept finding M1 only."
+}

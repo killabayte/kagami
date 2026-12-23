@@ -7,7 +7,8 @@ cases/<case>/ holds a small project, the request, clarifications and plan of a S
 change. For each variant the runner builds the project in a temporary folder outside this clone, opens and
 reviews the Shogun run with the real Shogun helper, delivers the variant through the real Niten helper with
 simulated approvals and the variant's executor notes, then runs the given Kagami with the real Codex at its
-default model and effort. A script compares the reply with expect/<case>.json. The temporary folder holds no
+default model and effort. A variant with an acceptance ends otherwise: the simulated reviewer of Niten's final
+review keeps one finding open until Niten asks the user, and the runner accepts it with the real `accept`. A script compares the reply with expect/<case>.json. The temporary folder holds no
 expectation and no name of a variant.
 
 A case folder:
@@ -17,8 +18,11 @@ A case folder:
     shared/             files every variant commits, then <variant>/files/ on top of them
     <variant>/later/    files changed after that commit and left uncommitted
     <variant>/notes.md  what the executor sends to each Niten review; {head} becomes the commit
+    <variant>/accept.json  instead of the three above: "variant" names the variant whose change this one delivers,
+                        "finding" is what the final review keeps open, "feedback" what it says in the next round,
+                        and "note" the user's decision. Only the finding may say what was accepted.
 
-Each job is one Kagami check, two Codex turns; a full run makes 7. Never run it in CI. Results go to the
+Each job is one Kagami check, two Codex turns; a full run makes 9. Never run it in CI. Results go to the
 git-ignored improve/private/replay/<label>/. A repeated command runs only the jobs that have no result yet, so an
 independent repetition needs another label.
 """
@@ -38,7 +42,7 @@ HERE = Path(__file__).resolve().parent
 ROUTES = {"REQUIREMENT_CONFLICT": "user", "BLOCKED": "user", "RESEARCH_GAP": "Shinobi", "PLAN_DEFECT": "Shogun",
           "IMPLEMENTATION_DEFECT": "Niten", "PASS": "done"}
 NO_CACHE = shutil.ignore_patterns("__pycache__")
-# Shogun's and Niten's reviewer: approves whatever it gets.
+# Shogun's and Niten's reviewer: approves whatever it gets, unless the runner left it another answer for one call.
 APPROVE = """#!/usr/bin/env python3
 import json, sys
 from pathlib import Path
@@ -48,6 +52,9 @@ schema = json.loads(Path(args[args.index("--output-schema") + 1]).read_text())
 reply = {"feedback": "Checked the change.", "findings": [], "resolved": []}
 if "decision" in schema["properties"]:
     reply["decision"] = "approve"
+other = Path(__file__).with_name("reply.json")
+if other.is_file():
+    reply.update(json.loads(other.read_text()))
 Path(args[args.index("-o") + 1]).write_text(json.dumps(reply))
 print(json.dumps({"type": "turn.completed", "usage": {"input_tokens": 1, "output_tokens": 1}}))
 """
@@ -96,9 +103,18 @@ def helper(where, script, *args, stdin="", cwd=None):
     return json.loads(result.stdout)
 
 
+def change(case, variant):
+    """The folder of the change that a variant delivers, and its acceptance if it has one."""
+    source = HERE / "cases" / case
+    path = source / variant / "accept.json"
+    accepted = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+    return source / (accepted["variant"] if accepted else variant), accepted
+
+
 def build(where, helpers, case, variant, expected):
     """A delivery of one variant that Niten reports complete. Returns its Shogun run."""
     source, project = HERE / "cases" / case, where / "project"
+    delivered, accepted = change(case, variant)
     (where / "bin").mkdir()
     (where / "bin/codex").write_text(APPROVE, encoding="utf-8")
     (where / "bin/codex").chmod(0o700)
@@ -123,18 +139,39 @@ def build(where, helpers, case, variant, expected):
     helper(where, helpers, helpers["niten"], "start", run, "--repo", project,
            *(part for stage in expected["stages"] for part in ("--stage", stage)))
     overlay(source / "shared", project)
-    overlay(source / variant / "files", project)
+    overlay(delivered / "files", project)
     git(project, "add", "-A")
     git(project, "commit", "-qm", expected["stages"][-1])
     if git(project, "status", "--porcelain"):
         raise JobFailed("the commit of the change left files behind")
-    notes = (source / variant / "notes.md").read_text(encoding="utf-8").replace("{head}", git(project, "rev-parse",
-                                                                                                  "HEAD"))
-    overlay(source / variant / "later", project)
-    for stage in [*map(str, range(1, len(expected["stages"]) + 1)), "final"]:
-        state = helper(where, helpers, helpers["niten"], "review", run, "--stage", stage, stdin=notes)
-    if state["status"] != "complete":
-        raise JobFailed(f"Niten reports {state['status']}, not complete")
+    notes = (delivered / "notes.md").read_text(encoding="utf-8").replace("{head}", git(project, "rev-parse", "HEAD"))
+    overlay(delivered / "later", project)
+
+    def review(stage, reply=None):
+        """One Niten review. `reply` is what the simulated reviewer answers this once; nothing of it stays behind."""
+        other = where / "bin/reply.json"
+        if reply:
+            other.write_text(json.dumps(reply), encoding="utf-8")
+        try:
+            return helper(where, helpers, helpers["niten"], "review", run, "--stage", stage, stdin=notes)["status"]
+        finally:
+            other.unlink(missing_ok=True)
+
+    for stage in map(str, range(1, len(expected["stages"]) + 1)):
+        review(stage)
+    if accepted:
+        rounds = [(dict(decision="revise", findings=[accepted["finding"]]), "revise"),
+                  (dict(decision="revise", feedback=accepted["feedback"]), "ask_user")]
+        for reply, wanted in rounds:
+            status = review("final", reply)
+            if status != wanted:
+                raise JobFailed(f"Niten reports {status}, not {wanted}, while the finding is open")
+        status = helper(where, helpers, helpers["niten"], "accept", run, "--stage", "final", "--note",
+                        accepted["note"])["status"]
+    else:
+        status = review("final")
+    if status != "complete":
+        raise JobFailed(f"Niten reports {status}, not complete")
     return run
 
 

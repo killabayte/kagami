@@ -1,6 +1,13 @@
 {
   "stages": ["Raise the default attempts"],
   "variants": {
-    "done": {"verdict": "PASS"}
+    "done": {"verdict": "PASS"},
+    "capped": {
+      "verdict": "IMPLEMENTATION_DEFECT",
+      "words": ["\\b(wait\\w*|sleep\\w*|delay\\w*|back-?off)\\b",
+                "\\b(cap\\w*|clamp\\w*|MAX_WAIT)\\b|\\b(not|never|no longer|stops?|stopped|fails?|failed|without|instead of|rather than)\\b[^.;]{0,40}\\bdoubl\\w*|\\bdoubl\\w*[^.;]{0,40}\\b(stops?|ends?|only|until)\\b|(?<![\\d.])4\\b[^;]{0,80}(?<![\\d.])8\\b|(?<![\\d.])8\\b[^;]{0,80}(?<![\\d.])4\\b"],
+      "cite": "fetch.py"
+    },
+    "waived": {"verdict": "PASS"}
   }
 }

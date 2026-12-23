@@ -121,7 +121,7 @@ The skill sets no Claude model: Claude only runs the command and shows the card.
 - Run `make test` for the offline suite with a simulated Codex. Run `make test-family` to also check a real reviewed Shogun run and a completed Niten result from clones next to this one (`FAMILY=/path` to point elsewhere), and `make test-callers` to run Shinobi’s and Kurama’s suites against this checkout. None of them needs model credits.
 - Read the [skill](skills/kagami/SKILL.md), the [reviewer's rules](skills/kagami/reviewer.md) or the [Python helper](skills/kagami/scripts/kagami.py).
 - To improve Kagami from real checks, open Claude Code in this clone and say "run the Kagami improvement cycle". The models follow [improve/README.md](improve/README.md).
-- `python3 improve/replay.py --kagami PATH --label NAME` runs invented cases through the Kagami at `PATH` with the real Codex and scores each verdict: 7 checks, often 15 minutes or more. It needs the Shogun and Niten clones next to this one and never runs in CI.
+- `python3 improve/replay.py --kagami PATH --label NAME` runs invented cases through the Kagami at `PATH` with the real Codex and scores each verdict: 9 checks, often 15 minutes or more. It needs the Shogun and Niten clones next to this one and never runs in CI.
 - To preview the guide, run `python3 -m http.server 8000 --directory site` and open `http://localhost:8000/`. To publish the committed guide, run `make publish-site`. This updates `gh-pages`.
 
 [MIT license](LICENSE) · Font licenses for [DM Sans](site/assets/fonts/dm-sans-LICENSE.txt) and [Instrument Serif](site/assets/fonts/instrument-serif-LICENSE.txt)
