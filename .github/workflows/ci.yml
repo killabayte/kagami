@@ -39,7 +39,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: killabayte/niten
-          ref: e03879c6cc2fcfa7c30535a46ba52fc25acd5a45
+          ref: 0344c50012426b625dae11e79594e683bf143b30
           path: niten
           persist-credentials: false
       - name: Check out Shinobi, which runs this checkout in its pipeline test
